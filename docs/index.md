@@ -6,7 +6,7 @@ permalink: /
 
 # MW-CLI
 
-MW-CLI is a command-line tool for [MediaWiki](https://www.mediawiki.org/). Its command, `mw`, manages a wiki from the shell: pages, users, groups, categories, extensions and its configuration, as well as text replacements across many pages and MediaWiki's maintenance scripts.
+MW-CLI is a command-line tool for [MediaWiki](https://www.mediawiki.org/). Its command, `mw`, manages a wiki from the shell: pages, users, groups, categories, extensions, its configuration and its job queue, as well as text replacements across many pages and MediaWiki's maintenance scripts.
 
 MW-CLI loads MediaWiki in the same process, so commands use MediaWiki's own PHP services, not the web API. It can also run a command on another host over SSH.
 

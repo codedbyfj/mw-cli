@@ -41,6 +41,17 @@ class MwMaintenance extends Maintenance
         $GLOBALS['runner']->setup($settingsBuilder);
     }
 
+    /**
+     * As in maintenance/runJobs.php, so MediaWiki and extensions know that jobs run.
+     */
+    public function finalSetup(SettingsBuilder $settingsBuilder): void
+    {
+        if (self::$cli->commandWords() === ['job', 'run']) {
+            define('MEDIAWIKI_JOB_RUNNER', true);
+        }
+        parent::finalSetup($settingsBuilder);
+    }
+
     public function execute(): bool
     {
         // Returning false (instead of exiting) lets MediaWiki commit and run deferred updates.

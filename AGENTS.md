@@ -60,7 +60,8 @@ MediaWiki-specific commands:
 
 - `ask`: Semantic MediaWiki queries. It fails with a clear error if SMW isn't loaded.
 - `parse`: wikitext to HTML.
-- `maint <script> [args]`: passthrough to `maintenance/run.php`, which covers the job queue, rebuilds and imports.
+- `job list|count|run`: the job queue, through `JobQueueGroup` and `JobRunner`. On SQLite, MediaWiki's installer keeps the queue in a database file of its own, so `mw maint sql` doesn't see it; the tests queue jobs with `mw maint eval`.
+- `maint <script> [args]`: passthrough to `maintenance/run.php`, which covers rebuilds and imports.
 
 Categories: `mw category list` lists the categories that have members, with counts from the `category` table. `mw page category list <title>` lists the categories of one page. `mw page list --category=<name>` lists a category's members; it gets their IDs from `Category::getMembers()`, which hides the `categorylinks` schema change after 1.43, and the page query then filters, sorts and limits them. Subcategories and files are pages in the Category and File namespaces, so `--namespace` picks them out.
 
@@ -73,7 +74,7 @@ Users: `mw user list|get|create|update|delete|add-group|remove-group|set-group|l
 Tests come in two layers:
 
 - `tests/unit/` (PHPUnit): logic that doesn't need MediaWiki, i.e. argv and global flag parsing, config/alias merging, building the SSH command line, and the formatter.
-- `features/` (Behat): one `.feature` per command group, run against the dockerized test wiki. Steps read like `Given a wiki`, `When I run "mw page get Main_Page"`, `Then STDOUT should contain:`, `Then the return code should be 1`. The step definitions are in `features/bootstrap/FeatureContext.php`. Each scenario resets the wiki from a snapshot (`reset-wiki`), so scenarios are independent. SMW's install adds its own pages and revisions, so page, revision and change IDs differ between test wikis: `Then STDOUT should be like:` compares exactly but takes `{id}` for any ID, and SQL checks select pages by title. Run new scenarios with `SMW=1` as well, since that job uploads the Behat coverage.
+- `features/` (Behat): one `.feature` per command group, run against the dockerized test wiki. Steps read like `Given a wiki`, `When I run "mw page get Main_Page"`, `Then STDOUT should contain:`, `Then the return code should be 1`. The step definitions are in `features/bootstrap/FeatureContext.php`. Each scenario resets the wiki from a snapshot (`reset-wiki`), so scenarios are independent. SMW's install adds its own pages and revisions, so page, revision and change IDs differ between test wikis: `Then STDOUT should be like:` compares exactly but takes `{id}` for any ID, `{timestamp}` for any timestamp and `{seconds}` for any duration, and SQL checks select pages by title. Run new scenarios with `SMW=1` as well, since that job uploads the Behat coverage.
 - Scenarios tagged `@smw` need Semantic MediaWiki. Scenarios tagged `@ssh` run `mw --ssh=root@localhost…` inside the container, which runs sshd and trusts its own key. Commands in steps run via `docker compose exec` in `/var/www/html` (override with `MW_CLI_EXEC`).
 
 Behat notes:

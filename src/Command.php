@@ -130,6 +130,17 @@ abstract class Command
     }
 
     /**
+     * Ends the command with the reason if the wiki is read-only.
+     */
+    protected function failIfReadOnly(): void
+    {
+        $readOnly = $this->services()->getReadOnlyMode();
+        if ($readOnly->isReadOnly()) {
+            Runner::error(self::readOnlyMessage((string) $readOnly->getReason()));
+        }
+    }
+
+    /**
      * "The wiki is read-only: <reason>." for a read-only reason, with one final period.
      */
     protected static function readOnlyMessage(string $reason): string

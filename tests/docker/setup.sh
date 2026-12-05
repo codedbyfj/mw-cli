@@ -29,6 +29,8 @@ PHP
 		printf "wfLoadExtension( 'SemanticMediaWiki' );\n" >> LocalSettings.php
 		php maintenance/run.php update --quick
 	fi
+	# The snapshot starts with an empty job queue; Semantic MediaWiki's install queues jobs.
+	php maintenance/run.php runJobs --quiet
 	if [ "$DB" = mariadb ]; then
 		mariadb-dump -h db -uroot -proot wiki > /var/www/snapshot.sql
 	else

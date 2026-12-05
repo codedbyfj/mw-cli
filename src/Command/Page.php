@@ -183,10 +183,7 @@ class Page extends Command
             ? "Restore '{$titles[0]->getPrefixedText()}'?"
             : 'Restore ' . count($titles) . ' pages?';
         // MediaWiki throws instead of returning a status when the wiki is read-only.
-        $readOnly = $this->services()->getReadOnlyMode();
-        if ($readOnly->isReadOnly()) {
-            Runner::error(self::readOnlyMessage((string) $readOnly->getReason()));
-        }
+        $this->failIfReadOnly();
         $performer = $this->performer();
         Runner::confirm($question, $assocArgs);
         $factory = $this->services()->getUndeletePageFactory();
