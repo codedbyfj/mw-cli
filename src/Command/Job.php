@@ -18,18 +18,18 @@ class Job extends Command
      * Prints the number of queued jobs.
      *
      * Jobs that a job runner has claimed, including failed jobs that wait for another attempt,
-     * aren't counted. All job types count, even those that `mw job run` skips without --type.
+     * aren't counted. All job types count, even those that `mw job run` skips without types.
      * With an object cache such as memcached, MediaWiki caches the number for up to 30 seconds.
      *
      * ## OPTIONS
      *
-     * [--type=<type>]
-     * : Only jobs of this type, such as refreshLinks.
+     * [<type>...]
+     * : Only jobs of these types, such as refreshLinks.
      *
      * ## EXAMPLES
      *
      *     mw job count
-     *     mw job count --type=refreshLinks
+     *     mw job count refreshLinks htmlCacheUpdate
      *
      * @param string[] $args
      * @param array<string,string|bool> $assocArgs
@@ -38,7 +38,7 @@ class Job extends Command
     {
         $group = $this->services()->getJobQueueGroup();
         $count = 0;
-        foreach ($this->queues($this->type($assocArgs)) as $queueType) {
+        foreach ($this->queues($this->types($args)) as $queueType) {
             $count += $group->get($queueType)->getSize();
         }
         Runner::line((string) $count);
@@ -48,12 +48,12 @@ class Job extends Command
      * Lists the queued jobs.
      *
      * Jobs that a job runner has claimed, including failed jobs that wait for another attempt,
-     * aren't listed. All job types are listed, even those that `mw job run` skips without --type.
+     * aren't listed. All job types are listed, even those that `mw job run` skips without types.
      *
      * ## OPTIONS
      *
-     * [--type=<type>]
-     * : Only jobs of this type, such as refreshLinks.
+     * [<type>...]
+     * : Only jobs of these types, such as refreshLinks.
      *
      * [--limit=<n>]
      * : List at most this many jobs.
@@ -73,7 +73,7 @@ class Job extends Command
      * ## EXAMPLES
      *
      *     mw job list
-     *     mw job list --type=refreshLinks --limit=10
+     *     mw job list refreshLinks --limit=10
      *     mw job list --format=count
      *
      * @param string[] $args
@@ -82,7 +82,7 @@ class Job extends Command
     public function list(array $args, array $assocArgs): void
     {
         $limit = $this->limit($assocArgs);
-        $types = $this->queues($this->type($assocArgs));
+        $types = $this->queues($this->types($args));
         $group = $this->services()->getJobQueueGroup();
         $formatter = $this->services()->getTitleFormatter();
         $rows = [];
@@ -126,7 +126,7 @@ class Job extends Command
     /**
      * Runs queued jobs until no more are ready.
      *
-     * Without --type, it runs the jobs of the default queue, which leaves out the types in
+     * Without types, it runs the jobs of the default queue, which leaves out the types in
      * $wgJobTypesExcludedFromDefaultQueue. Fails if a job fails, though the other jobs still run,
      * and if the job runner stops early, for example because the replica databases lag behind.
      * Jobs that $wgJobBackoffThrottling holds back stay queued. Most failed jobs are queued again
@@ -134,8 +134,9 @@ class Job extends Command
      *
      * ## OPTIONS
      *
-     * [--type=<type>]
-     * : Only jobs of this type, such as refreshLinks.
+     * [<type>...]
+     * : Only jobs of these types, such as refreshLinks, one type after the other. Jobs that a
+     * later type queues for an earlier one stay queued.
      *
      * [--limit=<n>]
      * : Run at most this many jobs.
@@ -143,23 +144,53 @@ class Job extends Command
      * ## EXAMPLES
      *
      *     mw job run
-     *     mw job run --type=refreshLinks --limit=100
+     *     mw job run refreshLinks htmlCacheUpdate --limit=100
      *
      * @param string[] $args
      * @param array<string,string|bool> $assocArgs
      */
     public function run(array $args, array $assocArgs): void
     {
-        $type = $this->type($assocArgs);
+        $types = $this->types($args);
         $limit = $this->limit($assocArgs);
         // The job runner would stop too, but without the reason.
         $this->failIfReadOnly();
-        $result = $this->services()->getJobRunner()->run([
-            'type' => $type ?? false,
-            'maxJobs' => $limit ?? false,
-        ]);
+        $runner = $this->services()->getJobRunner();
+        $ran = 0;
         $failed = 0;
-        foreach ($result['jobs'] as $job) {
+        // The job runner takes one type, or none for the default queue.
+        foreach ($types ?: [false] as $type) {
+            $result = $runner->run([
+                'type' => $type,
+                'maxJobs' => $limit === null ? false : $limit - $ran,
+            ]);
+            $ran += count($result['jobs']);
+            $failed += self::report($result['jobs']);
+            // Anything but no ready job, such as the limit or replica lag, ends the run. A
+            // maxJobs of 0 would mean no limit.
+            if ($result['reached'] !== 'none-ready' || $ran === $limit) {
+                break;
+            }
+        }
+        $total = 'Ran a total of ' . self::plural($ran, 'job');
+        $failures = $failed ? '; ' . self::plural($failed, 'job') . ' failed' : '';
+        $reached = $result['reached'];
+        $done = in_array($reached, ['none-ready', 'job-limit'], true);
+        $stopped = $done ? '' : "; the job runner stopped early ($reached)";
+        $failures . $stopped === '' || Runner::error("$total$failures$stopped.");
+        Runner::success("$total.");
+    }
+
+    /**
+     * Prints a line for each job the job runner ran.
+     *
+     * @param array<array{type:string,status:string,error:?string,time:int|float}> $jobs
+     * @return int The number of failed jobs.
+     */
+    private static function report(array $jobs): int
+    {
+        $failed = 0;
+        foreach ($jobs as $job) {
             $seconds = round($job['time'] / 1000, 3);
             if ($job['status'] === 'ok') {
                 Runner::progress("Ran the job '{$job['type']}' in {$seconds}s.");
@@ -171,45 +202,31 @@ class Job extends Command
             $error = $error === '' ? '' : ": $error";
             Runner::warning("The job '{$job['type']}' failed after {$seconds}s$error.");
         }
-        $total = 'Ran a total of ' . self::plural(count($result['jobs']), 'job');
-        $failures = $failed ? '; ' . self::plural($failed, 'job') . ' failed' : '';
-        // Anything but no ready job or the limit, such as replica lag.
-        $reached = $result['reached'];
-        $done = in_array($reached, ['none-ready', 'job-limit'], true);
-        $stopped = $done ? '' : "; the job runner stopped early ($reached)";
-        $failures . $stopped === '' || Runner::error("$total$failures$stopped.");
-        Runner::success("$total.");
+        return $failed;
     }
 
     /**
-     * The job types to look at: this one, or those with queued jobs in the configured order,
+     * The job types to look at: these, or those with queued jobs in the configured order,
      * which the queue doesn't keep.
      *
+     * @param string[] $types
      * @return string[]
      */
-    private function queues(?string $type): array
+    private function queues(array $types): array
     {
         $group = $this->services()->getJobQueueGroup();
-        return $type === null
-            ? array_intersect($group->getQueueTypes(), $group->getQueuesWithJobs())
-            : [$type];
+        return $types ?: array_intersect($group->getQueueTypes(), $group->getQueuesWithJobs());
     }
 
     /**
-     * The --type option, checked against the configured job types.
+     * The job types from the arguments, checked against the configured ones.
      *
-     * @param array<string,string|bool> $assocArgs
+     * @param string[] $args
+     * @return string[]
      */
-    private function type(array $assocArgs): ?string
+    private function types(array $args): array
     {
-        if (!isset($assocArgs['type'])) {
-            return null;
-        }
-        $type = (string) $assocArgs['type'];
-        $types = $this->services()->getJobQueueGroup()->getQueueTypes();
-        $known = implode(', ', $types);
-        in_array($type, $types, true)
-            || Runner::error("Unknown job type '$type'. Use one of: $known.");
-        return $type;
+        $known = $args ? $this->services()->getJobQueueGroup()->getQueueTypes() : [];
+        return self::known(array_values(array_unique($args)), $known, 'job type');
     }
 }

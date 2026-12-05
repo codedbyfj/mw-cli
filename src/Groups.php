@@ -18,26 +18,6 @@ final class Groups
     }
 
     /**
-     * The groups, if all are known, or fails naming the unknown ones.
-     *
-     * @param string[] $groups
-     * @param string[] $known
-     * @return string[]
-     */
-    public static function check(array $groups, array $known): array
-    {
-        $unknown = array_diff($groups, $known);
-        if ($unknown) {
-            $known = array_unique($known);
-            sort($known);
-            $what = count($unknown) === 1 ? 'group' : 'groups';
-            $names = implode("', '", $unknown);
-            Runner::error("Unknown $what '$names'. Use one of: " . implode(', ', $known) . '.');
-        }
-        return $groups;
-    }
-
-    /**
      * A condition for memberships that haven't expired.
      */
     public static function unexpired(IReadableDatabase $db): string

@@ -91,7 +91,7 @@ class User extends Command
             ) {
                 $known[] = $group;
             }
-            Groups::check([$group], $known);
+            self::known([$group], $known, 'group');
             $query->join('user_groups', null, 'ug_user = user_id')
                 ->where(['ug_group' => $group])
                 ->andWhere(Groups::unexpired($db));
@@ -572,7 +572,7 @@ class User extends Command
         $before = $manager->getUserGroups($user, IDBAccessObject::READ_LATEST);
         // A group removed from the config can still be removed from a user who has it.
         $known = $configuredOnly ? $manager->listAllGroups() : [...$manager->listAllGroups(), ...$before];
-        return [$user, $before, Groups::check(array_values(array_unique($args)), $known)];
+        return [$user, $before, self::known(array_values(array_unique($args)), $known, 'group')];
     }
 
     /**

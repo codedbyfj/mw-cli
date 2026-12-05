@@ -25,7 +25,7 @@ Feature: List, count and run the jobs in the job queue
       {id}	null		{timestamp}
       {id}	null		{timestamp}
       """
-    When I run "mw job list --type=deleteLinks --field=params"
+    When I run "mw job list deleteLinks --field=params"
     Then STDOUT should contain:
       """
       {"pageId":
@@ -40,12 +40,12 @@ Feature: List, count and run the jobs in the job queue
       """
       3
       """
-    When I run "mw job count --type=deleteLinks"
+    When I run "mw job count null"
     Then STDOUT should be:
       """
-      1
+      2
       """
-    When I try "mw job list --type=nonsense"
+    When I try "mw job list nonsense"
     Then the return code should be 1
     And STDERR should contain:
       """
@@ -53,21 +53,21 @@ Feature: List, count and run the jobs in the job queue
       """
 
   Scenario: Jobs run until the queue is empty, and a failed job fails the command
-    When I run "mw job run --type=null --limit=1"
+    When I run "mw job run null --limit=1"
     Then STDOUT should be like:
       """
       Ran the job 'null' in {seconds}s.
       Success: Ran a total of 1 job.
       """
     # One of the null jobs queues another one.
-    When I run "mw job run --type=null"
+    When I run "mw job run null"
     Then STDOUT should be like:
       """
       Ran the job 'null' in {seconds}s.
       Ran the job 'null' in {seconds}s.
       Success: Ran a total of 2 jobs.
       """
-    When I try "mw job run 2>&1"
+    When I try "mw job run null deleteLinks 2>&1"
     Then the return code should be 1
     And STDOUT should be like:
       """
