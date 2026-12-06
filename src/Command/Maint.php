@@ -23,7 +23,7 @@ class Maint extends Command
      * ## OPTIONS
      *
      * <script>
-     * : Script name, e.g. runJobs or update.
+     * : Script name, e.g. update or rebuildrecentchanges.
      *
      * [<args>...]
      * : Arguments for the script.
@@ -33,7 +33,7 @@ class Maint extends Command
      *
      * ## EXAMPLES
      *
-     *     mw maint runJobs --maxjobs=100
+     *     mw maint rebuildrecentchanges
      *     mw maint edit -- --user=Admin Main_Page
      *     mw maint importDump -- --path=dump.xml
      *

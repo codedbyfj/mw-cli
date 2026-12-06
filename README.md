@@ -49,7 +49,8 @@ $ mw category list --prefix=Fruit
 $ mw search-replace '/colou?r/i' 'color' --namespace=0 --dry-run
 $ mw recent-changes --limit=10
 $ mw user add-group Alice sysop --reason="New admin"
-$ mw maint runJobs --maxjobs=100
+$ mw job run --limit=100
+$ mw maint rebuildrecentchanges
 ```
 
 `mw help` lists all commands, and `mw help <command>` shows the options and examples of one. Lists take `--format=table|json|csv|yaml|ids|count`, `--fields=` and `--field=`, and most take `--limit=`.

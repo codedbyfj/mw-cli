@@ -42,7 +42,7 @@ class Right extends Command
     {
         $limit = $this->limit($assocArgs);
         $groups = new Groups($this->services());
-        Groups::check([$args[0]], $groups->names($groups->members()));
+        self::known([$args[0]], $groups->names($groups->members()), 'group');
         $rights = array_slice($groups->rights($args[0]), 0, $limit);
         Formatter::items(
             array_map(static fn (string $right): array => ['right' => $right], $rights),

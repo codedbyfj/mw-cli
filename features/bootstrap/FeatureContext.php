@@ -88,14 +88,17 @@ class FeatureContext implements Context
     public function stdoutShouldBeLike(PyStringNode $expected): void
     {
         // Like "should be", but {id} stands for any ID (a positive number), e.g. one the
-        // install assigns, and {timestamp} for any 'Y-m-d H:i:s' timestamp.
+        // install assigns, {timestamp} for any 'Y-m-d H:i:s' timestamp, and {seconds} for any
+        // duration in seconds.
         $pattern = strtr(preg_quote($expected->getRaw(), '#'), [
             '\{id\}' => '[1-9][0-9]*',
             '\{timestamp\}' => '\d{4}-\d\d-\d\d \d\d:\d\d:\d\d',
+            '\{seconds\}' => '\d+(?:\.\d+)?',
         ]);
         if (!preg_match("#^$pattern$#", rtrim($this->stdout, "\n"))) {
             throw new RuntimeException(
-                "STDOUT is:\n$this->stdout\nExpected ({id} is any ID, {timestamp} any time):\n"
+                "STDOUT is:\n$this->stdout\nExpected ({id} is any ID, {timestamp} any time, "
+                    . "{seconds} any duration):\n"
                     . "{$expected->getRaw()}\n\n"
                     . "STDERR:\n$this->stderr"
             );
