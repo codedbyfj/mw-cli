@@ -572,7 +572,7 @@ class User extends Command
         $before = $manager->getUserGroups($user, IDBAccessObject::READ_LATEST);
         // A group removed from the config can still be removed from a user who has it.
         $known = $configuredOnly ? $manager->listAllGroups() : [...$manager->listAllGroups(), ...$before];
-        return [$user, $before, self::known(array_values(array_unique($args)), $known, 'group')];
+        return [$user, $before, self::known($args, $known, 'group')];
     }
 
     /**

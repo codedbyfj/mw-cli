@@ -227,6 +227,6 @@ class Job extends Command
     private function types(array $args): array
     {
         $known = $args ? $this->services()->getJobQueueGroup()->getQueueTypes() : [];
-        return self::known(array_values(array_unique($args)), $known, 'job type');
+        return self::known($args, $known, 'job type');
     }
 }

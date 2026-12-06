@@ -130,7 +130,7 @@ abstract class Command
     }
 
     /**
-     * The names, if all are known, or fails naming the unknown ones.
+     * The names without duplicates, if all are known, or fails naming the unknown ones.
      *
      * @param string[] $names
      * @param string[] $known
@@ -147,7 +147,7 @@ abstract class Command
             $list = implode("', '", $unknown);
             Runner::error("Unknown $what '$list'. Use one of: " . implode(', ', $known) . '.');
         }
-        return $names;
+        return array_values(array_unique($names));
     }
 
     /**
