@@ -479,6 +479,14 @@ class Runner
     }
 
     /**
+     * Whether --quiet was given.
+     */
+    public static function quiet(): bool
+    {
+        return self::$quiet;
+    }
+
+    /**
      * A progress message; --quiet silences it like success().
      */
     public static function progress(string $message): void

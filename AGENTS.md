@@ -62,6 +62,7 @@ MediaWiki-specific commands:
 - `parse`: wikitext to HTML.
 - `job list|count|run`: the job queue, through `JobQueueGroup` and `JobRunner`. On SQLite, MediaWiki's installer keeps the queue in a database file of its own, so `mw maint sql` doesn't see it; the tests queue jobs with `mw maint eval`.
 - `maint <script> [args]`: passthrough to `maintenance/run.php`, which covers rebuilds and imports.
+- `core update-db`: runs `maintenance/update.php --quick` after asking. Like `maint`, it starts the script in a PHP process of its own through `Command::maintenance()`, so neither loads MediaWiki itself (`NEEDS_WIKI = false`).
 
 Categories: `mw category list` lists the categories that have members, with counts from the `category` table. `mw page category list <title>` lists the categories of one page. `mw page list --category=<name>` lists a category's members; it gets their IDs from `Category::getMembers()`, which hides the `categorylinks` schema change after 1.43, and the page query then filters, sorts and limits them. Subcategories and files are pages in the Category and File namespaces, so `--namespace` picks them out.
 
