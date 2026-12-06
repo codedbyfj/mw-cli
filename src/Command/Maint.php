@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace MwCli\Command;
 
 use MwCli\Command;
-use MwCli\ExitException;
 
 /**
  * Runs a MediaWiki maintenance script.
@@ -44,12 +43,6 @@ class Maint extends Command
     public function __invoke(array $args, array $assocArgs): void
     {
         // Raw tokens, so repeated options and their order reach the script unchanged.
-        $cmd = array_map('escapeshellarg', [
-            PHP_BINARY, $this->cli->wikiPath() . '/maintenance/run.php', ...$this->cli->rawArgs(),
-        ]);
-        passthru(implode(' ', $cmd), $code);
-        if ($code !== 0) {
-            throw new ExitException('', $code);
-        }
+        $this->maintenance($this->cli->rawArgs());
     }
 }

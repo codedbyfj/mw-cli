@@ -47,3 +47,5 @@ jobs:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     with:
       PHP_VERSION: '${{ matrix.php }}'
+      # One upload is enough; the tests cover the same lines on every PHP version.
+      CODECOV: ${{ matrix.php == '8.4' }}

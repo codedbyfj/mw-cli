@@ -97,4 +97,4 @@ Commands are PHP classes in `src/Command/`. Their docblocks are both the help te
 
 ## Copyright and license
 
-Copyright (c) 2026 Philipp Bammes. Released under the [MIT License](LICENSE).
+Copyright (c) 2026 Philipp Bammes and contributors. Released under the [MIT License](LICENSE).

@@ -130,6 +130,28 @@ abstract class Command
     }
 
     /**
+     * Runs a maintenance script through maintenance/run.php in a PHP process of its own, quiet
+     * under --quiet. If the script fails, the command ends with the script's exit code.
+     *
+     * @param string[] $args The script name and its arguments.
+     */
+    protected function maintenance(array $args): void
+    {
+        $path = $this->cli->wikiPath();
+        // MediaWiki prefers MW_INSTALL_PATH to the script's location, so one set for another
+        // wiki would win over --path.
+        putenv("MW_INSTALL_PATH=$path");
+        // Right after the script name, so it can't end up after a `--`.
+        $quiet = Runner::quiet() ? ['--quiet'] : [];
+        array_splice($args, 1, 0, $quiet);
+        $cmd = array_map('escapeshellarg', [PHP_BINARY, "$path/maintenance/run.php", ...$args]);
+        passthru(implode(' ', $cmd), $code);
+        if ($code !== 0) {
+            throw new ExitException('', $code);
+        }
+    }
+
+    /**
      * "The wiki is read-only: <reason>." for a read-only reason, with one final period.
      */
     protected static function readOnlyMessage(string $reason): string
