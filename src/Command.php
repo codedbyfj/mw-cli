@@ -132,6 +132,17 @@ abstract class Command
     }
 
     /**
+     * A replica of the database with the link tables. After 1.43 they can have a database of
+     * their own.
+     */
+    protected function linksDatabase(): IReadableDatabase
+    {
+        $domain = 'MediaWiki\\Deferred\\LinksUpdate\\LinksTable::VIRTUAL_DOMAIN';
+        return $this->services()->getConnectionProvider()
+            ->getReplicaDatabase(defined($domain) ? constant($domain) : false);
+    }
+
+    /**
      * The names without duplicates, if all are known, or fails naming the unknown ones.
      *
      * @param string[] $names

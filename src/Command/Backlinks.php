@@ -58,7 +58,7 @@ class Backlinks extends Command
         if (!$target || $target->isExternal() || $target->getNamespace() < 0 || $target->getDBkey() === '') {
             Runner::error("Invalid title '$args[0]'.");
         }
-        $query = $this->services()->getConnectionProvider()->getReplicaDatabase()->newSelectQueryBuilder()
+        $query = $this->linksDatabase()->newSelectQueryBuilder()
             ->select(['page_id', 'page_namespace', 'page_title'])
             ->from(static::TABLE)
             ->join('page', null, 'page_id = ' . static::FROM)

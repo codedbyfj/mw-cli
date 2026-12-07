@@ -1,4 +1,4 @@
-Feature: List pages that link to or transclude a page
+Feature: List links between pages
 
   Background:
     Given a wiki
@@ -56,6 +56,57 @@ Feature: List pages that link to or transclude a page
     Then STDOUT should be:
       """
       0
+      """
+
+  Scenario: Page links lists the links, templates and categories of a page
+    When I run "echo '[[Target]] [[Help:Linker]] {{Greeting}} [[File:Logo.png]] [[Category:Fruit]] [[Category:Apple]]' | mw maint edit Hub"
+    And I run "mw maint runJobs --quiet"
+    And I run "mw page links Hub"
+    Then STDOUT should be:
+      """
+      type	title
+      link	Target
+      link	Template:Greeting
+      link	Help:Linker
+      template	Template:Greeting
+      file	File:Logo.png
+      category	Category:Apple
+      category	Category:Fruit
+      category	Category:Pages with broken file links
+      """
+    When I run "mw page links Hub --type=category --format=json --fields=title,namespace"
+    Then STDOUT should be:
+      """
+      [{"title":"Category:Apple","namespace":14},{"title":"Category:Fruit","namespace":14},{"title":"Category:Pages with broken file links","namespace":14}]
+      """
+    When I run "mw page links Hub --type=link --limit=1 --field=title"
+    Then STDOUT should be:
+      """
+      Target
+      """
+    When I run "mw page links Hub --limit=3 --field=title"
+    Then STDOUT should be:
+      """
+      Target
+      Template:Greeting
+      Help:Linker
+      """
+    When I run "mw page links Loner --format=count"
+    Then STDOUT should be:
+      """
+      0
+      """
+    When I try "mw page links Hub --type=image"
+    Then the return code should be 1
+    And STDERR should contain:
+      """
+      Error: Unknown type 'image'. Use one of: category, file, link, template.
+      """
+    When I try "mw page links Nowhere"
+    Then the return code should be 1
+    And STDERR should contain:
+      """
+      Error: Page 'Nowhere' doesn't exist.
       """
 
   Scenario: Bad titles and namespaces fail
