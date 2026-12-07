@@ -1,11 +1,17 @@
-# GitHub Pages loads the theme, pinned to a release, so no styles live in the repository.
+# GitHub Pages loads the theme; _sass/custom/custom.scss only adds the landing page's cards.
+# color_scheme: auto and the switch need https://github.com/just-the-docs/just-the-docs/pull/1908,
+# so the theme comes from that pull request's branch until a release includes it.
 title: MW-CLI
-description: A command-line tool for MediaWiki
-remote_theme: just-the-docs/just-the-docs@v0.12.0
+description: The command line for MediaWiki
+remote_theme: tyrann0us/just-the-docs@dark-mode
 # The theme's layouts use include_cached, which needs jekyll-include-cache.
 plugins:
   - jekyll-remote-theme
   - jekyll-include-cache
+color_scheme: auto
+color_scheme_options:
+  enable_localstorage: true
+  enable_switch: true
 aux_links:
   MW-CLI on GitHub:
     - https://github.com/tyrann0us/mw-cli

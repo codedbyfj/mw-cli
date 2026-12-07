@@ -145,7 +145,7 @@ foreach ($pages as $words) {
     file_put_contents($file, $page) !== false || $fail("Can't write '$file'.");
 }
 
-// The hand-written part: the landing page, the theme's settings and the footer.
+// The hand-written part: the landing page, the theme's settings, the footer and custom styles.
 $source = __DIR__ . '/../docs';
 $files = new RecursiveIteratorIterator(
     new RecursiveDirectoryIterator($source, FilesystemIterator::SKIP_DOTS)

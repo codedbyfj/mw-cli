@@ -5,7 +5,7 @@
 [![Lint](https://github.com/tyrann0us/mw-cli/actions/workflows/lint.yml/badge.svg)](https://github.com/tyrann0us/mw-cli/actions/workflows/lint.yml)
 [![codecov](https://codecov.io/gh/tyrann0us/mw-cli/graph/badge.svg)](https://codecov.io/gh/tyrann0us/mw-cli)
 
-MW-CLI is a command-line tool for [MediaWiki](https://www.mediawiki.org/). Its command, `mw`, reads, edits, moves, deletes and restores pages, shows their history and the diff between two revisions, uploads files, lists categories and recent changes, replaces text across many pages and runs maintenance scripts.
+MW-CLI is the command line for [MediaWiki](https://www.mediawiki.org/). No browser required.
 
 MW-CLI loads MediaWiki in the same process, so commands use MediaWiki's own PHP services, not the web API. It can also run a command on another host over SSH.
 
