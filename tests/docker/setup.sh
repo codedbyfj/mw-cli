@@ -13,10 +13,35 @@ if [ ! -f LocalSettings.php ]; then
 	php maintenance/run.php install "$@" --server=http://localhost --scriptpath= \
 		--pass=AdminPassword123 'Test Wiki' Admin
 	# Lets a scenario make an extension refuse a group change, e.g. for the "hook stopped" warning,
-	# or run without UserMerge or with its deletion turned off, or make the wiki read-only through
-	# $wgReadOnly.
+	# or refuse an upload, or run without UserMerge or with its deletion turned off, or make the
+	# wiki read-only through $wgReadOnly.
 	cat >> LocalSettings.php <<'PHP'
 $wgHooks['UserAddGroup'][] = static fn ( $user, &$group ) => getenv( 'MW_CLI_TEST_REFUSE_GROUP' ) !== $group;
+// A small upload size limit, in bytes, for every kind of upload.
+if ( getenv( 'MW_CLI_TEST_MAX_UPLOAD' ) ) {
+	$wgMaxUploadSize = (int) getenv( 'MW_CLI_TEST_MAX_UPLOAD' );
+}
+$wgHooks['UploadVerifyUpload'][] = static function ( $upload, $user, $props, $comment, $text, &$error ) {
+	if ( getenv( 'MW_CLI_TEST_REFUSE_UPLOAD' ) ) {
+		$error = 'badaccess-group0';
+	}
+};
+// After each finished upload, changes a local file (MW_CLI_TEST_CHANGE_AFTER_UPLOAD=<path>) or
+// uploads a wiki file (MW_CLI_TEST_UPLOAD_AFTER_UPLOAD=<name>=<path>), as if someone did it
+// while `mw media import` was busy with the files before.
+$wgHooks['UploadComplete'][] = static function ( $upload ) {
+	$change = getenv( 'MW_CLI_TEST_CHANGE_AFTER_UPLOAD' );
+	if ( $change ) {
+		file_put_contents( $change, 'x', FILE_APPEND );
+	}
+	$other = getenv( 'MW_CLI_TEST_UPLOAD_AFTER_UPLOAD' );
+	if ( $other ) {
+		[ $name, $path ] = explode( '=', $other, 2 );
+		$file = MediaWiki\MediaWikiServices::getInstance()->getRepoGroup()->getLocalRepo()->newFile( $name );
+		$user = MediaWiki\User\User::newSystemUser( 'Maintenance script', [ 'steal' => true ] );
+		$file->upload( $path, 'Meanwhile', '', 0, false, false, $user );
+	}
+};
 if ( getenv( 'MW_CLI_TEST_READ_ONLY' ) ) {
 	$wgReadOnly = getenv( 'MW_CLI_TEST_READ_ONLY' );
 }

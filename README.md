@@ -5,7 +5,7 @@
 [![Lint](https://github.com/tyrann0us/mw-cli/actions/workflows/lint.yml/badge.svg)](https://github.com/tyrann0us/mw-cli/actions/workflows/lint.yml)
 [![codecov](https://codecov.io/gh/tyrann0us/mw-cli/graph/badge.svg)](https://codecov.io/gh/tyrann0us/mw-cli)
 
-MW-CLI is a command-line tool for [MediaWiki](https://www.mediawiki.org/). Its command, `mw`, reads, edits, moves, deletes and restores pages, lists categories and recent changes, replaces text across many pages and runs maintenance scripts.
+MW-CLI is a command-line tool for [MediaWiki](https://www.mediawiki.org/). Its command, `mw`, reads, edits, moves, deletes and restores pages, uploads files, lists categories and recent changes, replaces text across many pages and runs maintenance scripts.
 
 MW-CLI loads MediaWiki in the same process, so commands use MediaWiki's own PHP services, not the web API. It can also run a command on another host over SSH.
 
@@ -49,6 +49,8 @@ $ mw category list --prefix=Fruit
 $ mw search-replace '/colou?r/i' 'color' --namespace=0 --dry-run
 $ mw recent-changes --limit=10
 $ mw user add-group Alice sysop --reason="New admin"
+$ mw media import logo.png --title=Wiki_logo.png --overwrite
+$ cat banner.png | mw @prod media import - --title=Banner.png
 $ mw job run --limit=100
 $ mw maint rebuildrecentchanges
 ```
