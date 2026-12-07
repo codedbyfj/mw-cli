@@ -7,6 +7,7 @@ namespace MwCli\Command;
 use MediaWiki\Category\Category;
 use MediaWiki\CommentStore\CommentStoreComment;
 use MediaWiki\Content\Content;
+use MediaWiki\Linker\LinksMigration;
 use MediaWiki\MainConfigNames;
 use MediaWiki\Page\PageIdentity;
 use MediaWiki\Page\PageSelectQueryBuilder;
@@ -26,13 +27,30 @@ use Wikimedia\Rdbms\IReadableDatabase;
 
 /**
  * Reads, edits, lists, deletes, moves, protects and purges pages, shows their history and
- * revisions, and lists their categories.
+ * revisions, and lists their links and categories.
  */
 class Page extends Command
 {
     public const GROUPS = [
         'category' => 'Lists the categories of a page.',
         'revision' => 'Prints a revision of a page, or the diff between two.',
+    ];
+
+    /** Link types of `page links` and their tables. */
+    private const LINK_TYPES = [
+        'link' => 'pagelinks',
+        'template' => 'templatelinks',
+        'file' => 'imagelinks',
+        'category' => 'categorylinks',
+    ];
+
+    /**
+     * Old columns ("from", title) and namespace of link tables that LinksMigration doesn't know in
+     * 1.43 and may still read in 1.44 and 1.45.
+     */
+    private const OLD_LINK_TABLES = [
+        'imagelinks' => ['il_from', 'il_to', NS_FILE],
+        'categorylinks' => ['cl_from', 'cl_to', NS_CATEGORY],
     ];
 
     /**
@@ -503,6 +521,105 @@ class Page extends Command
             $rows[] = ['title' => $category];
         }
         Formatter::items($rows, $assocArgs, ['title']);
+    }
+
+    /**
+     * Lists the pages a page links to, the pages it transcludes, the files it uses and its
+     * categories.
+     *
+     * Reads MediaWiki's link tables. After a template changes, they can lag behind until the job
+     * queue has run.
+     *
+     * ## OPTIONS
+     *
+     * <title>
+     * : Page title.
+     *
+     * [--type=<type>]
+     * : Only list links of this type: link, template (a transcluded page), file (a file the page
+     * uses) or category.
+     *
+     * [--limit=<n>]
+     * : List at most this many links.
+     *
+     * [--format=<format>]
+     * : table, json, csv, yaml or count.
+     *
+     * [--fields=<fields>]
+     * : Comma-separated fields to show: type, title, namespace. Default: type, title.
+     *
+     * [--field=<field>]
+     * : Prints only the value of this field.
+     *
+     * ## EXAMPLES
+     *
+     *     mw page links Main_Page
+     *     mw page links Main_Page --type=template --field=title
+     *
+     * @param string[] $args
+     * @param array<string,string|bool> $assocArgs
+     */
+    public function links(array $args, array $assocArgs): void
+    {
+        $limit = $this->limit($assocArgs);
+        $types = self::LINK_TYPES;
+        if (isset($assocArgs['type'])) {
+            $type = (string) $assocArgs['type'];
+            self::known([$type], array_keys($types), 'type');
+            $types = [$type => $types[$type]];
+        }
+        $title = $this->existing($args)[0];
+
+        $db = $this->linksDatabase();
+        $formatter = $this->services()->getTitleFormatter();
+        $rows = [];
+        foreach ($types as $type => $table) {
+            $remaining = $limit === null ? null : $limit - count($rows);
+            if ($remaining === 0) {
+                break;
+            }
+            [$from, $info, $nsField, $titleField] = $this->linkQuery($table);
+            $query = $db->newSelectQueryBuilder()->queryInfo($info)
+                ->where([$from => $title->getId()])
+                ->orderBy([$nsField, $titleField])
+                ->caller(__METHOD__);
+            if ($remaining !== null) {
+                $query->limit($remaining);
+            }
+            foreach ($query->fetchResultSet() as $row) {
+                /** @var stdClass $row */
+                $namespace = (int) $row->$nsField;
+                $rows[] = [
+                    'type' => $type,
+                    'title' => $formatter->formatTitle($namespace, $row->$titleField),
+                    'namespace' => $namespace,
+                ];
+            }
+        }
+        Formatter::items($rows, $assocArgs, ['type', 'title']);
+    }
+
+    /**
+     * The "from" column, query info, namespace and title fields to read a link table.
+     *
+     * @return array{string, array<string,mixed>, string, string}
+     */
+    private function linkQuery(string $table): array
+    {
+        $migration = $this->services()->getLinksMigration();
+        $old = self::OLD_LINK_TABLES[$table] ?? null;
+        $fields = isset(LinksMigration::$mapping[$table]) ? $migration->getTitleFields($table) : [];
+        // In 1.44 and 1.45, imagelinks and categorylinks can still read their old columns, and
+        // LinksMigration gives their namespace as a number instead of a field.
+        if ($old === null || is_string($fields[0] ?? null)) {
+            [$nsField, $titleField] = $fields;
+            $from = LinksMigration::$mapping[$table]['page_id'];
+            return [$from, $migration->getQueryInfo($table), $nsField, $titleField];
+        }
+        [$from, $column, $namespace] = $old;
+        $fields = ['link_namespace' => (string) $namespace, 'link_title' => $column];
+        $info = ['tables' => [$table], 'fields' => $fields, 'joins' => []];
+        return [$from, $info, 'link_namespace', 'link_title'];
     }
 
     /**
