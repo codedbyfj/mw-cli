@@ -584,3 +584,119 @@ Feature: Read, edit and manage pages
       """
       Error: Page 'File:Nope.png' has no deleted revisions.
       """
+
+  Scenario: Page history, revision text and diffs
+    Given a wiki
+    And a file "/tmp/first.wiki" with:
+      """
+      one
+      two
+      """
+    And a file "/tmp/second.wiki" with:
+      """
+      one
+      three
+      """
+    When I run "mw page create Foo /tmp/first.wiki --summary=First"
+    And I run "mw page update Foo /tmp/second.wiki --summary=Second --minor"
+    And I run "mw page history Foo"
+    Then STDOUT should be like:
+      """
+      id	timestamp	user	size	comment
+      {id}	{timestamp}	Maintenance script	9	Second
+      {id}	{timestamp}	Maintenance script	7	First
+      """
+    When I run "mw page history Foo --limit=1 --format=json --fields=minor,parent"
+    Then STDOUT should be like:
+      """
+      [{"minor":true,"parent":{id}}]
+      """
+    When I run "mw page revision get $(mw page history Foo --field=id --limit=1)"
+    Then STDOUT should be:
+      """
+      one
+      three
+      """
+    When I run "mw page revision diff $(mw page history Foo --field=id | tail -1)"
+    Then STDOUT should be like:
+      """
+      --- Foo ({timestamp}) - ID {id}
+      +++ Foo ({timestamp}) - ID {id}
+      @@ -1,2 +1,2 @@
+       one
+      -two
+      +three
+      """
+    When I run "mw page revision diff $(mw page history Foo --field=id --limit=1) $(mw page history Foo --field=id | tail -1)"
+    Then STDOUT should be like:
+      """
+      --- Foo ({timestamp}) - ID {id}
+      +++ Foo ({timestamp}) - ID {id}
+      @@ -1,2 +1,2 @@
+       one
+      -three
+      +two
+      """
+    When I run "mw page revision diff $(mw page history Foo --field=id --limit=1)"
+    Then STDOUT should be like:
+      """
+      Success: Revisions {id} and {id} have the same text.
+      """
+    When I run "printf '' | mw page update Foo - --summary=Blank"
+    And I run "mw page revision diff $(mw page history Foo --field=id | sed -n 2p)"
+    Then STDOUT should be like:
+      """
+      --- Foo ({timestamp}) - ID {id}
+      +++ Foo ({timestamp}) - ID {id}
+      @@ -1,2 +0,0 @@
+      -one
+      -three
+      """
+    When I run "echo four | mw page update Foo - --summary=Refill"
+    And I run "mw page revision diff $(mw page history Foo --field=id | sed -n 2p)"
+    Then STDOUT should be like:
+      """
+      --- Foo ({timestamp}) - ID {id}
+      +++ Foo ({timestamp}) - ID {id}
+      @@ -0,0 +1,1 @@
+      +four
+      """
+
+  Scenario: History and revisions check their input and hide what was hidden
+    Given a wiki
+    When I try "mw page history Nope"
+    Then STDERR should contain:
+      """
+      Error: Page 'Nope' doesn't exist.
+      """
+    And the return code should be 1
+    When I try "mw page revision get 0"
+    Then STDERR should contain:
+      """
+      Error: Invalid revision ID '0'.
+      """
+    And the return code should be 1
+    When I try "mw page revision diff $(mw page history Main_Page --field=id --limit=1) 99999999"
+    Then STDERR should contain:
+      """
+      Error: Revision 99999999 doesn't exist.
+      """
+    And the return code should be 1
+    When I run "echo Secret | mw page create Foo - --summary=Secret"
+    And I run "echo Public | mw page update Foo - --summary=Public"
+    Given a file "/tmp/hide.sql" with:
+      """
+      UPDATE revision SET rev_deleted = 7 WHERE rev_page = (SELECT page_id FROM page WHERE page_namespace = 0 AND page_title = 'Foo') AND rev_parent_id = 0;
+      """
+    When I run "mw maint sql /tmp/hide.sql"
+    And I run "mw page history Foo --format=json --fields=user,comment"
+    Then STDOUT should be:
+      """
+      [{"user":"Maintenance script","comment":"Public"},{"user":null,"comment":null}]
+      """
+    When I try "mw page revision diff $(mw page history Foo --field=id | tail -1)"
+    Then STDERR should contain:
+      """
+      is hidden.
+      """
+    And the return code should be 1

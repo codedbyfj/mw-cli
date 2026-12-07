@@ -21,14 +21,19 @@ use MwCli\Runner;
 use StatusValue;
 use stdClass;
 use Wikimedia\ParamValidator\TypeDef\ExpiryDef;
+use Wikimedia\Rdbms\IDBAccessObject;
 use Wikimedia\Rdbms\IReadableDatabase;
 
 /**
- * Reads, edits, lists, deletes, moves, protects and purges pages, and lists their categories.
+ * Reads, edits, lists, deletes, moves, protects and purges pages, shows their history and
+ * revisions, and lists their categories.
  */
 class Page extends Command
 {
-    public const GROUPS = ['category' => 'Lists the categories of a page.'];
+    public const GROUPS = [
+        'category' => 'Lists the categories of a page.',
+        'revision' => 'Prints a revision of a page, or the diff between two.',
+    ];
 
     /**
      * Prints the wikitext of a page.
@@ -50,8 +55,68 @@ class Page extends Command
     {
         $title = $this->title($args[0]);
         $revision = $this->services()->getRevisionLookup()->getRevisionByTitle($title);
-        $content = $revision?->getContent(SlotRecord::MAIN) ?? $this->missing($title);
-        Runner::line($content->serialize());
+        Runner::line($this->revisionText($revision ?? $this->missing($title)));
+    }
+
+    /**
+     * Lists the revisions of a page, newest first.
+     *
+     * Parts of a revision that were hidden with revision deletion or suppression are left empty.
+     *
+     * ## OPTIONS
+     *
+     * <title>
+     * : Page title.
+     *
+     * [--limit=<n>]
+     * : How many revisions to list. Default: 50.
+     *
+     * [--format=<format>]
+     * : table, json, csv, yaml, ids or count.
+     *
+     * [--fields=<fields>]
+     * : Comma-separated fields to show: id, timestamp, user, size, minor, comment, parent.
+     * Default: id, timestamp, user, size, comment.
+     *
+     * [--field=<field>]
+     * : Prints only the value of this field.
+     *
+     * ## EXAMPLES
+     *
+     *     mw page history Main_Page --limit=10
+     *     mw page history Sandbox --fields=id,timestamp,user,minor --format=json
+     *
+     * @param string[] $args
+     * @param array<string,string|bool> $assocArgs
+     */
+    public function history(array $args, array $assocArgs): void
+    {
+        $title = $this->existing($args)[0];
+        $dbr = $this->services()->getConnectionProvider()->getReplicaDatabase();
+        $result = $this->services()->getRevisionStore()->newSelectQueryBuilder($dbr)
+            ->joinComment()
+            ->where(['rev_page' => $title->getArticleID()])
+            ->orderBy(['rev_timestamp', 'rev_id'], 'DESC')
+            ->limit($this->limit($assocArgs) ?? 50)
+            ->caller(__METHOD__)
+            ->fetchResultSet();
+        $rows = [];
+        foreach ($result as $row) {
+            /** @var stdClass $row */
+            $hidden = (int) $row->rev_deleted;
+            $rows[] = [
+                'id' => (int) $row->rev_id,
+                'timestamp' => self::timestamp($row->rev_timestamp),
+                'user' => $hidden & RevisionRecord::DELETED_USER ? null : $row->rev_user_text,
+                'size' => (int) $row->rev_len,
+                'minor' => (bool) $row->rev_minor_edit,
+                'comment' => $hidden & RevisionRecord::DELETED_COMMENT
+                    ? null
+                    : $row->rev_comment_text,
+                'parent' => (int) $row->rev_parent_id ?: null,
+            ];
+        }
+        Formatter::items($rows, $assocArgs, ['id', 'timestamp', 'user', 'size', 'comment']);
     }
 
     /**
@@ -438,6 +503,98 @@ class Page extends Command
             $rows[] = ['title' => $category];
         }
         Formatter::items($rows, $assocArgs, ['title']);
+    }
+
+    /**
+     * Prints the wikitext of a revision.
+     *
+     * ## OPTIONS
+     *
+     * <id>
+     * : Revision ID, as in `mw page history`.
+     *
+     * ## EXAMPLES
+     *
+     *     mw page revision get 42
+     *     mw page revision get 42 > old.wiki
+     *
+     * @param string[] $args
+     * @param array<string,string|bool> $assocArgs
+     */
+    public function revisionGet(array $args, array $assocArgs): void
+    {
+        Runner::line($this->revisionText($this->revision($args[0])));
+    }
+
+    /**
+     * Prints a unified diff between two revisions.
+     *
+     * ## OPTIONS
+     *
+     * <from>
+     * : Revision ID.
+     *
+     * [<to>]
+     * : Revision ID to compare with, of any page. Default: the current revision of the page.
+     *
+     * ## EXAMPLES
+     *
+     *     mw page revision diff 40
+     *     mw page revision diff 40 42
+     *
+     * @param string[] $args
+     * @param array<string,string|bool> $assocArgs
+     */
+    public function revisionDiff(array $args, array $assocArgs): void
+    {
+        $from = $this->revision($args[0]);
+        $to = isset($args[1])
+            ? $this->revision($args[1])
+            // From the primary database, so a lagging replica can't hide newer revisions.
+            : $this->services()->getRevisionLookup()
+                ->getRevisionByTitle($from->getPage(), 0, IDBAccessObject::READ_LATEST) ?? $from;
+        $old = $this->revisionText($from);
+        $new = $this->revisionText($to);
+        if ($old === $new) {
+            Runner::success("Revisions {$from->getId()} and {$to->getId()} have the same text.");
+            return;
+        }
+        Runner::line(self::diff($this->revisionName($from), $old, $this->revisionName($to), $new));
+    }
+
+    /**
+     * The revision with this ID, or fails.
+     */
+    private function revision(string $id): RevisionRecord
+    {
+        if (!ctype_digit($id) || (int) $id < 1) {
+            Runner::error("Invalid revision ID '$id'.");
+        }
+        return $this->services()->getRevisionLookup()->getRevisionById((int) $id)
+            ?? Runner::error("Revision $id doesn't exist.");
+    }
+
+    /**
+     * The main slot's text, or fails if it was hidden with revision deletion or suppression.
+     */
+    private function revisionText(RevisionRecord $revision): string
+    {
+        $content = $revision->getContent(SlotRecord::MAIN)
+            ?? Runner::error("The text of revision {$revision->getId()} is hidden.");
+        return $content->serialize();
+    }
+
+    /**
+     * "Title (timestamp) - ID n" for a diff header.
+     */
+    private function revisionName(RevisionRecord $revision): string
+    {
+        return sprintf(
+            '%s (%s) - ID %d',
+            $this->services()->getTitleFormatter()->getPrefixedText($revision->getPage()),
+            self::timestamp($revision->getTimestamp()),
+            $revision->getId()
+        );
     }
 
     /**
