@@ -14,6 +14,8 @@ use MediaWiki\Title\Title;
 use MediaWiki\User\User;
 use MediaWiki\User\UserNameUtils;
 use StatusValue;
+use Wikimedia\Diff\Diff;
+use Wikimedia\Diff\UnifiedDiffFormatter;
 use Wikimedia\Rdbms\IDBAccessObject;
 use Wikimedia\Rdbms\IExpression;
 use Wikimedia\Rdbms\IReadableDatabase;
@@ -199,6 +201,31 @@ abstract class Command
     protected static function plural(int $count, string $noun): string
     {
         return "$count $noun" . ($count === 1 ? '' : 's');
+    }
+
+    /**
+     * A unified diff between two texts, headed by their names. An empty text has no lines.
+     */
+    protected static function diff(string $oldName, string $old, string $newName, string $new): string
+    {
+        $lines = static fn (string $text): array => $text === '' ? [] : explode("\n", $text);
+        $formatter = new class extends UnifiedDiffFormatter {
+            /**
+             * MediaWiki starts an empty range at the line after it, patch tools at the line before.
+             */
+            // phpcs:ignore Syde.Functions.ArgumentTypeDeclaration -- Signature of UnifiedDiffFormatter.
+            protected function blockHeader($xbeg, $xlen, $ybeg, $ylen): string
+            {
+                return parent::blockHeader(
+                    $xlen ? $xbeg : $xbeg - 1,
+                    $xlen,
+                    $ylen ? $ybeg : $ybeg - 1,
+                    $ylen
+                );
+            }
+        };
+        $hunks = $formatter->format(new Diff($lines($old), $lines($new)));
+        return "--- $oldName\n+++ $newName\n" . rtrim($hunks, "\n");
     }
 
     /**

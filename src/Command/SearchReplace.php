@@ -15,8 +15,6 @@ use MediaWiki\User\User;
 use MwCli\Command;
 use MwCli\Runner;
 use StatusValue;
-use Wikimedia\Diff\Diff;
-use Wikimedia\Diff\UnifiedDiffFormatter;
 use Wikimedia\Rdbms\IDBAccessObject;
 
 /**
@@ -161,9 +159,7 @@ class SearchReplace extends Command
             $changes[] = [$page, $name, $wikiPage->getLatest(), $newContent, $count];
             $total += $count;
             if ($dryRun) {
-                $diff = new Diff(explode("\n", $old), explode("\n", $new));
-                $lines = rtrim((new UnifiedDiffFormatter())->format($diff), "\n");
-                Runner::line("--- $name\n+++ $name\n$lines");
+                Runner::line(self::diff($name, $old, $name, $new));
             }
         }
         return [$changes, $total];
