@@ -17,6 +17,10 @@ if [ ! -f LocalSettings.php ]; then
 	# wiki read-only through $wgReadOnly.
 	cat >> LocalSettings.php <<'PHP'
 $wgHooks['UserAddGroup'][] = static fn ( $user, &$group ) => getenv( 'MW_CLI_TEST_REFUSE_GROUP' ) !== $group;
+// A temporary directory that may not exist, so MediaWiki can't create temporary files.
+if ( getenv( 'MW_CLI_TEST_TMP_DIRECTORY' ) ) {
+	$wgTmpDirectory = getenv( 'MW_CLI_TEST_TMP_DIRECTORY' );
+}
 // A small upload size limit, in bytes, for every kind of upload.
 if ( getenv( 'MW_CLI_TEST_MAX_UPLOAD' ) ) {
 	$wgMaxUploadSize = (int) getenv( 'MW_CLI_TEST_MAX_UPLOAD' );

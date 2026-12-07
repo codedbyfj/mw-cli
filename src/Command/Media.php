@@ -326,16 +326,21 @@ class Media extends Command
      */
     private function copy(string $source): TempFSFile|string
     {
+        // Each failure is a reason for this file only, so an import that already uploaded files
+        // goes on with the rest. MediaWiki gives no temporary file if $wgTmpDirectory is
+        // missing or can't be written.
         $copy = $this->services()->getTempFSFileFactory()->newTempFSFile('mw-import-');
-        $target = $copy?->getPath();
+        if ($copy === null) {
+            return "Can't create a temporary file.";
+        }
+        $target = $copy->getPath();
         $result = match (true) {
-            $target === null => "Can't create a temporary file.",
             $source === '-' => self::readStdin($target) ?? true,
             self::isUrl($source) => $this->download($source, $target) ?? true,
             default => copy($source, $target),
         };
         $failed = is_string($result) ? $result : "Can't copy it to a temporary file.";
-        return $result === true && $copy !== null ? $copy : $failed;
+        return $result === true ? $copy : $failed;
     }
 
     /**

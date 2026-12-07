@@ -123,6 +123,13 @@ Feature: Import files into the wiki
       """
       Reason: '.png' needs a name before its extension.
       """
+    When I try "MW_CLI_TEST_TMP_DIRECTORY=/nonexistent mw media import /tmp/media/red.png 2>&1"
+    Then the return code should be 1
+    And STDOUT should be:
+      """
+      Warning: Unable to import file '/tmp/media/red.png'. Reason: Can't create a temporary file.
+      Error: No files imported (1 failed).
+      """
     When I try "mw media import /tmp/media/red.png /tmp/media/clear.png --title=Both.png 2>&1"
     Then the return code should be 1
     And STDOUT should be:
