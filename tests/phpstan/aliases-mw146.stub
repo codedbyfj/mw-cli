@@ -1,7 +1,15 @@
 <?php
 
-// MediaWiki 1.46 moved ManualLogEntry to MediaWiki\Logging and keeps the old name as a
-// class_alias(), which PHPStan doesn't see. 1.43 only has the old name, so mw uses that.
+// MediaWiki 1.46 moved these classes into namespaces and keeps the old names as class_alias(),
+// which PHPStan doesn't see. 1.43 only has the old names, so mw uses those.
 class ManualLogEntry extends MediaWiki\Logging\ManualLogEntry
+{
+}
+
+abstract class UploadBase extends MediaWiki\Upload\UploadBase
+{
+}
+
+abstract class File extends MediaWiki\FileRepo\File\File
 {
 }

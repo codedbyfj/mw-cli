@@ -19,19 +19,21 @@ RUN apt-get update \
 	&& ln -s /mw-cli/bin/mw /usr/local/bin/mw
 
 ENV COMPOSER_ALLOW_SUPERUSER=1
+# MediaWiki's sources come from Wikimedia's GitHub mirrors, which have the same branches, to
+# spare Wikimedia's Gerrit the CI load and because GitHub is reached more reliably.
 # A git clone of core has no skins; the release tarballs bring Vector and others.
 RUN if [ -n "$MW_BRANCH" ]; then \
 		cd / && rm -rf /var/www/html \
-		&& git clone --depth 1 -b "$MW_BRANCH" https://gerrit.wikimedia.org/r/mediawiki/core.git /var/www/html \
+		&& git clone --depth 1 -b "$MW_BRANCH" https://github.com/wikimedia/mediawiki.git /var/www/html \
 		&& composer install -d /var/www/html --no-dev --no-interaction --no-progress \
-		&& git clone --depth 1 https://gerrit.wikimedia.org/r/mediawiki/skins/Vector \
+		&& git clone --depth 1 https://github.com/wikimedia/mediawiki-skins-Vector.git \
 			/var/www/html/skins/Vector; \
 	fi
 
 # UserMerge for `mw user delete --reassign`, in the branch that matches MediaWiki.
 ARG MW
 RUN branch=master; if [ -z "$MW_BRANCH" ]; then branch="REL$(echo "$MW" | tr . _)"; fi \
-	&& git clone --depth 1 -b "$branch" https://gerrit.wikimedia.org/r/mediawiki/extensions/UserMerge \
+	&& git clone --depth 1 -b "$branch" https://github.com/wikimedia/mediawiki-extensions-UserMerge.git \
 		/var/www/html/extensions/UserMerge
 
 RUN if [ "$SMW" = 1 ]; then \
