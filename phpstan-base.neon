@@ -11,3 +11,5 @@ parameters:
   scanDirectories:
     - vendor/mediawiki/user-merge-src/includes
     - vendor/mediawiki/semantic-media-wiki-src/src
+  scanFiles:
+    - tests/phpstan/ip-utils.stub

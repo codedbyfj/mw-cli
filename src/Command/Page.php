@@ -16,7 +16,6 @@ use MwCli\Command;
 use MwCli\Formatter;
 use MwCli\Runner;
 use stdClass;
-use Wikimedia\ParamValidator\TypeDef\ExpiryDef;
 use Wikimedia\Rdbms\IDBAccessObject;
 use Wikimedia\Rdbms\IReadableDatabase;
 
@@ -824,14 +823,7 @@ class Page extends Command
         if (!isset($assocArgs['edit']) && !isset($assocArgs['move'])) {
             Runner::error('Pass --edit or --move.');
         }
-        $input = (string) ($assocArgs['expiry'] ?? 'infinity');
-        $expiry = in_array($input, ExpiryDef::INFINITY_VALS, true) ? 'infinity' : strtotime($input);
-        if ($expiry === false || ($expiry !== 'infinity' && $expiry <= time())) {
-            Runner::error(
-                "Invalid expiry '$input'. Use a future time like '1 week' or 'infinite'."
-            );
-        }
-
+        $expiry = self::expiry((string) ($assocArgs['expiry'] ?? 'infinity'));
         [$limit, $expiries] = $this->restrictions($title, $assocArgs, $expiry);
         $cascade = $this->services()->getRestrictionStore()->areRestrictionsCascading($title);
         $page = $this->services()->getWikiPageFactory()->newFromTitle($title);
