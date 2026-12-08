@@ -13,8 +13,8 @@ if [ ! -f LocalSettings.php ]; then
 	php maintenance/run.php install "$@" --server=http://localhost --scriptpath= \
 		--pass=AdminPassword123 'Test Wiki' Admin
 	# Lets a scenario make an extension refuse a group change, e.g. for the "hook stopped" warning,
-	# or refuse an upload, or run without UserMerge or with its deletion turned off, or make the
-	# wiki read-only through $wgReadOnly.
+	# or refuse an upload, or run without UserMerge or with its deletion turned off, make the
+	# wiki read-only through $wgReadOnly, or read interwiki prefixes from $wgInterwikiCache.
 	cat >> LocalSettings.php <<'PHP'
 $wgHooks['UserAddGroup'][] = static fn ( $user, &$group ) => getenv( 'MW_CLI_TEST_REFUSE_GROUP' ) !== $group;
 // A temporary directory that may not exist, so MediaWiki can't create temporary files.
@@ -46,6 +46,13 @@ $wgHooks['UploadComplete'][] = static function ( $upload ) {
 		$file->upload( $path, 'Meanwhile', '', 0, false, false, $user );
 	}
 };
+if ( getenv( 'MW_CLI_TEST_INTERWIKI_CACHE' ) ) {
+	$wgInterwikiCache = [
+		'__list:__global' => 'zz aa',
+		'__global:zz' => '0 https://zz.example.org/$1',
+		'__global:aa' => '1 https://aa.example.org/$1',
+	];
+}
 if ( getenv( 'MW_CLI_TEST_READ_ONLY' ) ) {
 	$wgReadOnly = getenv( 'MW_CLI_TEST_READ_ONLY' );
 }
