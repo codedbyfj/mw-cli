@@ -23,8 +23,10 @@ class Log extends Command
     private const DELETED_ACTION = 1;
 
     /**
-     * Lists log entries, newest first, as Special:Log does. Without --type it lists all logs,
-     * also those that Special:Log hides by default, such as patrol and tag.
+     * Lists log entries, newest first, as Special:Log does.
+     *
+     * Without --type it lists all logs, also those that Special:Log hides by default, such as
+     * patrol and tag.
      *
      * Parts of an entry that were hidden with revision deletion or suppression are left empty, and
      * the filters don't match them.

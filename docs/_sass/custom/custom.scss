@@ -1,0 +1,39 @@
+// Command cards on the landing page. The theme compiles this for each color scheme, so its
+// variables follow light and dark mode.
+.mw-cards {
+  display: grid;
+  // minmax(0, ...) lets a column shrink below its longest command name on narrow phones.
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: $sp-3;
+  margin: $sp-4 0;
+
+  @include mq(lg) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.mw-card {
+  display: flex;
+  flex-direction: column;
+  gap: $sp-1;
+  padding: $sp-3;
+  color: $body-text-color;
+  border: $border $border-color;
+  border-radius: $border-radius;
+
+  &:hover,
+  &:focus-visible {
+    border-color: $link-color;
+  }
+
+  code {
+    align-self: flex-start;
+    max-width: 100%;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  span {
+    @include fs-3;
+  }
+}

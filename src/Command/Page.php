@@ -26,8 +26,7 @@ use Wikimedia\Rdbms\IDBAccessObject;
 use Wikimedia\Rdbms\IReadableDatabase;
 
 /**
- * Reads, edits, lists, deletes, moves, protects and purges pages, shows their history and
- * revisions, and lists their links and categories.
+ * Reads, edits, lists, moves, deletes and protects pages, with history, links and categories.
  */
 class Page extends Command
 {
@@ -524,8 +523,7 @@ class Page extends Command
     }
 
     /**
-     * Lists the pages a page links to, the pages it transcludes, the files it uses and its
-     * categories.
+     * Lists the pages a page links to or transcludes, and its files and categories.
      *
      * Reads MediaWiki's link tables. After a template changes, they can lag behind until the job
      * queue has run.

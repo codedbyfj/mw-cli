@@ -5,31 +5,36 @@ permalink: /
 ---
 
 # MW-CLI
+{: .fs-9 }
 
-MW-CLI is a command-line tool for [MediaWiki](https://www.mediawiki.org/). Its command, `mw`, manages a wiki from the shell: pages, files, users, groups, categories, extensions, its configuration and its job queue, as well as text replacements across many pages and MediaWiki's maintenance scripts.
+The command line for [MediaWiki](https://www.mediawiki.org/). No browser required.
+{: .fs-6 .fw-300 }
 
-MW-CLI loads MediaWiki in the same process, so commands use MediaWiki's own PHP services, not the web API. It can also run a command on another host over SSH.
+[Install MW-CLI](#installation){: .btn .btn-primary .fs-5 .mb-4 .mb-md-0 .mr-2 }
+[Browse commands](commands.html){: .btn .fs-5 .mb-4 .mb-md-0 }
 
-[Command reference](commands.html){: .btn .btn-primary }
-[MW-CLI on GitHub](https://github.com/tyrann0us/mw-cli){: .btn }
+## Scriptable by design
 
-## Requirements
+Pages, users, uploads, text replacements and the job queue work from the shell, so they fit into scripts, cron jobs and deploy steps. MW-CLI loads MediaWiki in the same process and uses its PHP services, not the web API. It can also run a command on another host over SSH.
 
-- PHP 8.1 or later on the host that runs MediaWiki.
-- MediaWiki 1.43 or later.
-- Semantic MediaWiki 7 or later, only for `mw ask`.
-
-## Installation
-
-MW-CLI has no runtime dependencies. Clone the repository on the host that runs MediaWiki and put `bin/mw` on your `PATH`:
-
-```sh
-git clone https://github.com/tyrann0us/mw-cli.git ~/mw-cli
-ln -s ~/mw-cli/bin/mw ~/bin/mw
-mw cli version
-```
-
-To update, run `git pull` in the clone.
+<div class="mw-cards">
+  <a class="mw-card" href="commands/page.html"><code>mw page</code>
+    <span>Read, edit, move and delete pages</span></a>
+  <a class="mw-card" href="commands/user.html"><code>mw user</code>
+    <span>Create users and manage their groups</span></a>
+  <a class="mw-card" href="commands/media.html"><code>mw media</code>
+    <span>Import files</span></a>
+  <a class="mw-card" href="commands/search-replace.html"><code>mw search-replace</code>
+    <span>Replace text across many pages</span></a>
+  <a class="mw-card" href="commands/recent-changes.html"><code>mw recent-changes</code>
+    <span>List recent changes</span></a>
+  <a class="mw-card" href="commands/site.html"><code>mw site</code>
+    <span>Info, statistics and read-only mode</span></a>
+  <a class="mw-card" href="commands/job.html"><code>mw job</code>
+    <span>List and run jobs</span></a>
+  <a class="mw-card" href="commands/maint.html"><code>mw maint</code>
+    <span>Run maintenance scripts</span></a>
+</div>
 
 ## Examples
 
@@ -58,3 +63,27 @@ user = Admin
 ```
 
 With `ssh`, MW-CLI runs the command on that host through the `mw` installed there.
+
+## Installation
+
+- PHP 8.1 or later on the host that runs MediaWiki.
+- MediaWiki 1.43 or later.
+- Semantic MediaWiki 7 or later, only for `mw ask`.
+- The UserMerge extension, only for `mw user delete --reassign`.
+
+MW-CLI has no runtime dependencies. Clone the repository on the host that runs MediaWiki and put `bin/mw` on your `PATH`:
+
+```sh
+git clone https://github.com/tyrann0us/mw-cli.git ~/mw-cli
+ln -s ~/mw-cli/bin/mw ~/bin/mw
+mw cli version
+```
+
+To update, run `git pull` in the clone.
+
+## Open source
+
+MW-CLI is released under the [MIT License](https://github.com/tyrann0us/mw-cli/blob/main/LICENSE). Planned commands are tracked in the roadmap, and contributions are welcome, especially for issues labelled `help wanted` or `good first issue`.
+
+[See the roadmap](https://github.com/users/tyrann0us/projects/1){: .btn .mr-2 }
+[Contribute on GitHub](https://github.com/tyrann0us/mw-cli){: .btn }

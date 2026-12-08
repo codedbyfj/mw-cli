@@ -9,7 +9,10 @@ use MwCli\Command\Page;
 use MwCli\Command\User;
 use MwCli\ExitException;
 use MwCli\Runner;
+use MwCli\Synopsis;
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
+use ReflectionMethod;
 
 class RunnerTest extends TestCase
 {
@@ -68,6 +71,29 @@ class RunnerTest extends TestCase
                     $group = implode(' ', array_slice($words, 0, $length));
                     $this->assertNotEmpty($class::GROUPS[$group] ?? '', "mw $name $group");
                 }
+            }
+        }
+    }
+
+    public function testEverySummaryIsOneLine(): void
+    {
+        // Help lists show a command's or subcommand's summary, the first line of its docblock, so
+        // that line must be the whole first paragraph.
+        $cli = new Runner([], $this->dir, null);
+        $this->assertNotEmpty($cli->commands());
+        foreach ($cli->commands() as $name => $class) {
+            $docs = ["mw $name" => new ReflectionClass($class)];
+            // A command with __invoke has no subcommands, whatever else is public.
+            $methods = method_exists($class, '__invoke') ? [] : Runner::subcommands($class);
+            foreach ($methods as $method) {
+                $words = "mw $name " . Runner::subcommandName($class, $method);
+                $docs[$words] = new ReflectionMethod($class, $method);
+            }
+            foreach ($docs as $words => $reflection) {
+                $synopsis = Synopsis::parse($reflection->getDocComment() ?: '');
+                $paragraph = trim(preg_split('/\n(?:\n|## )/', $synopsis['text'], 2)[0] ?? '');
+                $this->assertNotSame('', $synopsis['summary'], $words);
+                $this->assertSame($paragraph, $synopsis['summary'], $words);
             }
         }
     }
