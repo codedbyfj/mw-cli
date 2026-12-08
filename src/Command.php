@@ -7,9 +7,14 @@ namespace MwCli;
 use DateTimeImmutable;
 use DateTimeZone;
 use ManualLogEntry;
+use MediaWiki\CommentStore\CommentStoreComment;
+use MediaWiki\Content\Content;
 use MediaWiki\Context\DerivativeContext;
 use MediaWiki\Context\RequestContext;
 use MediaWiki\MediaWikiServices;
+use MediaWiki\Page\PageIdentity;
+use MediaWiki\Revision\RevisionRecord;
+use MediaWiki\Revision\SlotRecord;
 use MediaWiki\Title\Title;
 use MediaWiki\User\User;
 use MediaWiki\User\UserNameUtils;
@@ -161,6 +166,62 @@ abstract class Command
             Runner::error("Unknown $what '$list'. Use one of: " . implode(', ', $known) . '.');
         }
         return array_values(array_unique($names));
+    }
+
+    /**
+     * Fails with MediaWiki's message if the status isn't OK.
+     *
+     * A template, not StatusValue<mixed>: StatusValue only became generic after 1.43.
+     *
+     * @template T of StatusValue
+     * @param T $status
+     */
+    protected function checkStatus(StatusValue $status): void
+    {
+        if (!$status->isOK()) {
+            Runner::error($this->statusText($status));
+        }
+    }
+
+    /**
+     * New content in this content model, from a file or, for -, stdin.
+     */
+    protected function newContent(string $model, string $file): Content
+    {
+        if ($file === '-' && stream_isatty(STDIN)) {
+            Runner::error('The text is read from stdin. Pipe it in, or name a file.');
+        }
+        $text = $file === '-'
+            ? stream_get_contents(STDIN)
+            // Reading a directory gives '' on Linux, which would blank the page.
+            : (is_dir($file) ? false : @file_get_contents($file));
+        if ($text === false) {
+            Runner::error("Can't read '$file'.");
+        }
+        return $this->services()->getContentHandlerFactory()
+            ->getContentHandler($model)
+            ->unserializeContent($text);
+    }
+
+    /**
+     * Saves the content, or returns null if the text didn't change.
+     */
+    protected function saveContent(
+        PageIdentity $page,
+        Content $content,
+        User $performer,
+        string $summary,
+        int $flags
+    ): ?RevisionRecord {
+
+        $updater = $this->services()->getPageUpdaterFactory()->newPageUpdater($page, $performer);
+        $updater->setContent(SlotRecord::MAIN, $content);
+        $revision = $updater->saveRevision(
+            CommentStoreComment::newUnsavedComment($summary),
+            EDIT_AUTOSUMMARY | $flags
+        );
+        $this->checkStatus($updater->getStatus());
+        return $revision;
     }
 
     /**

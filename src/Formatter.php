@@ -121,7 +121,7 @@ class Formatter
      * @param array<string,mixed>|null $sample A row to check the requested fields against.
      * @return string[]
      */
-    private static function fields(array $assoc, array $defaults, ?array $sample): array
+    public static function fields(array $assoc, array $defaults, ?array $sample): array
     {
         if (!isset($assoc['field']) && !isset($assoc['fields'])) {
             return $defaults;
