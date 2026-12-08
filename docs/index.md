@@ -69,6 +69,7 @@ With `ssh`, MW-CLI runs the command on that host through the `mw` installed ther
 - PHP 8.1 or later on the host that runs MediaWiki.
 - MediaWiki 1.43 or later.
 - Semantic MediaWiki 7 or later, only for `mw ask`.
+- The UserMerge extension, only for `mw user delete --reassign`.
 
 MW-CLI has no runtime dependencies. Clone the repository on the host that runs MediaWiki and put `bin/mw` on your `PATH`:
 
