@@ -5,21 +5,16 @@ declare(strict_types=1);
 namespace MwCli\Command;
 
 use MediaWiki\Category\Category;
-use MediaWiki\CommentStore\CommentStoreComment;
-use MediaWiki\Content\Content;
 use MediaWiki\Linker\LinksMigration;
 use MediaWiki\MainConfigNames;
-use MediaWiki\Page\PageIdentity;
 use MediaWiki\Page\PageSelectQueryBuilder;
 use MediaWiki\Page\UndeletePage;
 use MediaWiki\Revision\RevisionRecord;
 use MediaWiki\Revision\SlotRecord;
 use MediaWiki\Title\Title;
-use MediaWiki\User\User;
 use MwCli\Command;
 use MwCli\Formatter;
 use MwCli\Runner;
-use StatusValue;
 use stdClass;
 use Wikimedia\ParamValidator\TypeDef\ExpiryDef;
 use Wikimedia\Rdbms\IDBAccessObject;
@@ -169,11 +164,12 @@ class Page extends Command
         if ($page->exists()) {
             Runner::error("Page '$name' already exists.");
         }
+        $content = $this->newContent($page->getContentModel(), $args[1] ?? '-');
+        // After all checks: the performer can be a system user that gets created.
         $performer = $this->performer();
-        $content = $this->content($page->getContentModel(), $args[1] ?? '-');
         $summary = (string) ($assocArgs['summary'] ?? '');
         /** @var RevisionRecord $revision A new page always gets a revision. */
-        $revision = $this->save($page, $content, $performer, $summary, EDIT_NEW);
+        $revision = $this->saveContent($page, $content, $performer, $summary, EDIT_NEW);
         if (!empty($assocArgs['porcelain'])) {
             Runner::line((string) $revision->getPageId());
             return;
@@ -213,12 +209,13 @@ class Page extends Command
         if (!$page->exists()) {
             $this->missing($title);
         }
+        $content = $this->newContent($page->getContentModel(), $args[1] ?? '-');
+        // After all checks: the performer can be a system user that gets created.
         $performer = $this->performer();
-        $content = $this->content($page->getContentModel(), $args[1] ?? '-');
         $name = $title->getPrefixedText();
         $summary = (string) ($assocArgs['summary'] ?? '');
         $flags = EDIT_UPDATE | (!empty($assocArgs['minor']) ? EDIT_MINOR : 0);
-        $revision = $this->save($page, $content, $performer, $summary, $flags);
+        $revision = $this->saveContent($page, $content, $performer, $summary, $flags);
         if ($revision === null) {
             Runner::warning("No change: page '$name' already has this text.");
             return;
@@ -272,7 +269,7 @@ class Page extends Command
         foreach ($titles as $title) {
             $undelete = $factory->newUndeletePage($title->toPageIdentity(), $performer);
             $status = $undelete->undeleteUnsafe((string) ($assocArgs['reason'] ?? ''));
-            $this->check($status);
+            $this->checkStatus($status);
             // One line: no test makes MediaWiki warn here.
             $status->isGood() || Runner::warning($this->statusText($status));
             // No value if a hook stopped the restore with a warning.
@@ -744,7 +741,7 @@ class Page extends Command
         $factory = $this->services()->getDeletePageFactory();
         foreach ($titles as $title) {
             $delete = $factory->newDeletePage($title->toPageIdentity(), $performer);
-            $this->check($delete->deleteUnsafe((string) ($assocArgs['reason'] ?? '')));
+            $this->checkStatus($delete->deleteUnsafe((string) ($assocArgs['reason'] ?? '')));
             Runner::success("Deleted page '{$title->getPrefixedText()}'.");
         }
     }
@@ -780,8 +777,8 @@ class Page extends Command
         $from = $this->title($args[0]);
         $to = $this->title($args[1]);
         $move = $this->services()->getMovePageFactory()->newMovePage($from, $to);
-        $this->check($move->isValidMove());
-        $this->check($move->move(
+        $this->checkStatus($move->isValidMove());
+        $this->checkStatus($move->move(
             $this->performer(),
             (string) ($assocArgs['reason'] ?? ''),
             ($assocArgs['redirect'] ?? true) !== false
@@ -838,7 +835,7 @@ class Page extends Command
         [$limit, $expiries] = $this->restrictions($title, $assocArgs, $expiry);
         $cascade = $this->services()->getRestrictionStore()->areRestrictionsCascading($title);
         $page = $this->services()->getWikiPageFactory()->newFromTitle($title);
-        $this->check($page->doUpdateRestrictions(
+        $this->checkStatus($page->doUpdateRestrictions(
             $limit,
             $expiries,
             $cascade,
@@ -962,62 +959,6 @@ class Page extends Command
     private function missing(Title $title): never
     {
         Runner::error("Page '{$title->getPrefixedText()}' doesn't exist.");
-    }
-
-    /**
-     * Fails with MediaWiki's message if the status isn't OK.
-     *
-     * A template, not StatusValue<mixed>: StatusValue only became generic after 1.43.
-     *
-     * @template T of StatusValue
-     * @param T $status
-     */
-    private function check(StatusValue $status): void
-    {
-        if (!$status->isOK()) {
-            Runner::error($this->statusText($status));
-        }
-    }
-
-    /**
-     * New content in this content model, from a file or, for -, stdin.
-     */
-    private function content(string $model, string $file): Content
-    {
-        if ($file === '-' && stream_isatty(STDIN)) {
-            Runner::error('The text is read from stdin. Pipe it in, or name a file.');
-        }
-        $text = $file === '-'
-            ? stream_get_contents(STDIN)
-            // Reading a directory gives '' on Linux, which would blank the page.
-            : (is_dir($file) ? false : @file_get_contents($file));
-        if ($text === false) {
-            Runner::error("Can't read '$file'.");
-        }
-        return $this->services()->getContentHandlerFactory()
-            ->getContentHandler($model)
-            ->unserializeContent($text);
-    }
-
-    /**
-     * Saves the content, or returns null if the text didn't change.
-     */
-    private function save(
-        PageIdentity $page,
-        Content $content,
-        User $performer,
-        string $summary,
-        int $flags
-    ): ?RevisionRecord {
-
-        $updater = $this->services()->getPageUpdaterFactory()->newPageUpdater($page, $performer);
-        $updater->setContent(SlotRecord::MAIN, $content);
-        $revision = $updater->saveRevision(
-            CommentStoreComment::newUnsavedComment($summary),
-            EDIT_AUTOSUMMARY | $flags
-        );
-        $this->check($updater->getStatus());
-        return $revision;
     }
 
     /**
