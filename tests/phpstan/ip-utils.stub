@@ -1,0 +1,19 @@
+<?php
+
+// wikimedia/ip-utils comes with MediaWiki's vendor/, which the analysed MediaWiki sources lack.
+namespace Wikimedia;
+
+class IPUtils
+{
+    public static function isValid(string $ip): bool
+    {
+    }
+
+    public static function isValidRange(string $ipRange): bool
+    {
+    }
+
+    public static function sanitizeRange(string $range): string
+    {
+    }
+}

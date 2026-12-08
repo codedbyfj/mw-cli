@@ -21,6 +21,7 @@ use MediaWiki\User\UserNameUtils;
 use StatusValue;
 use Wikimedia\Diff\Diff;
 use Wikimedia\Diff\UnifiedDiffFormatter;
+use Wikimedia\ParamValidator\TypeDef\ExpiryDef;
 use Wikimedia\Rdbms\IDBAccessObject;
 use Wikimedia\Rdbms\IExpression;
 use Wikimedia\Rdbms\IReadableDatabase;
@@ -265,6 +266,20 @@ abstract class Command
         $reason = trim($reason);
         $end = preg_match('/[.!?]$/', $reason) ? '' : '.';
         return $reason === '' ? 'The wiki is read-only.' : "The wiki is read-only: $reason$end";
+    }
+
+    /**
+     * An --expiry value as a Unix timestamp, or 'infinity'. Fails unless it's in the future.
+     */
+    protected static function expiry(string $input): int|string
+    {
+        $expiry = in_array($input, ExpiryDef::INFINITY_VALS, true) ? 'infinity' : strtotime($input);
+        if ($expiry === false || ($expiry !== 'infinity' && $expiry <= time())) {
+            Runner::error(
+                "Invalid expiry '$input'. Use a future time like '1 week' or 'infinite'."
+            );
+        }
+        return $expiry;
     }
 
     /**
