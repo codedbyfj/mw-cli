@@ -523,8 +523,8 @@ class User extends Command
      * Renames a user account.
      *
      * The user page, the user talk page and their subpages move to the new name and leave
-     * redirects behind, as on Special:RenameUser by default. The change is logged in the rename
-     * log, by the user from --user.
+     * redirects behind, as on Special:RenameUser by default. The rename log names the user from
+     * --user as the one who renamed the account.
      *
      * ## OPTIONS
      *
@@ -563,7 +563,7 @@ class User extends Command
         if ($performer->getId() === $user->getId()) {
             Runner::error("User '$old' runs the rename (--user), so it can't be renamed.");
         }
-        // Extensions can refuse a rename, as on Special:RenameUser, after all other checks.
+        // Last, as on Special:RenameUser: extensions can refuse the rename here.
         $hooks = $this->services()->getHookContainer();
         $allowed = $hooks->run('RenameUserAbort', [$user->getId(), $old, $new]);
         $allowed || Runner::error("An extension refused to rename user '$old'.");
@@ -604,8 +604,9 @@ class User extends Command
     }
 
     /**
-     * Moves a user page and then its subpages. A page that can't be moved gets a warning; if it's
-     * the user page, its subpages stay too, as in MediaWiki 1.44 and later.
+     * Moves a user or user talk page and then its subpages. A page that can't be moved gets a
+     * warning. If that's the page itself, its subpages stay where they are, as in MediaWiki 1.44
+     * and later.
      */
     private function moveUserPages(WikiUser $performer, Title $from, Title $to): void
     {
