@@ -1,7 +1,7 @@
 Feature: List user groups
 
   Scenario: Groups are listed with their members and rights
-    # Semantic MediaWiki and MediaWiki 1.46 add groups of their own, so the list is checked in parts.
+    # Semantic MediaWiki adds groups of its own, so the list is checked in parts.
     When I run "mw group list"
     Then STDOUT should contain:
       """

@@ -190,7 +190,8 @@ class Block extends Command
 
     /**
      * The target if it's an IP address or range, a user name, or with $id a block ID as #<id>,
-     * or fails. MediaWiki 1.46 fails with a PHP error on other targets.
+     * or fails. On other targets, MediaWiki fails with a PHP error: when blocking since 1.44, when
+     * unblocking since 1.46.
      */
     private function target(string $target, bool $id): string
     {

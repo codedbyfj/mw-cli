@@ -30,8 +30,9 @@ jobs:
           - { mw: '1.43', db: sqlite, smw: true, coverage: true }
           - { mw: '1.43', db: sqlite, smw: false, coverage: false }
           - { mw: '1.43', db: mariadb, smw: false, coverage: false }
-          - { mw: '1.46', db: sqlite, smw: false, coverage: false }
-          - { mw: '1.46', db: mariadb, smw: false, coverage: false }
+          - { mw: '1.47', db: sqlite, smw: true, coverage: false }
+          - { mw: '1.47', db: sqlite, smw: false, coverage: false }
+          - { mw: '1.47', db: mariadb, smw: false, coverage: false }
     uses: ./.github/workflows/behat.yml
     with:
       mw: ${{ matrix.mw }}
@@ -46,5 +47,5 @@ jobs:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     uses: ./.github/workflows/behat.yml
     with:
-      mw: '1.46'
+      mw: '1.47'
       mw-branch: master

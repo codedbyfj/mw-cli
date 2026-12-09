@@ -57,7 +57,7 @@ class FeatureContext implements Context
      */
     public function iRun(string $command): void
     {
-        $this->exec($command);
+        $this->iTry($command);
         if ($this->code !== 0) {
             throw new RuntimeException(
                 "'$command' failed with code $this->code.\n"
@@ -72,6 +72,11 @@ class FeatureContext implements Context
     public function iTry(string $command): void
     {
         $this->exec($command);
+        // The test wiki sets $wgDevelopmentWarnings, so deprecated calls print a PHP notice.
+        $output = "$this->stdout\n$this->stderr";
+        if (preg_match('/^(PHP )?(Deprecated|Notice): .*/m', $output, $match)) {
+            throw new RuntimeException("'$command' printed a PHP notice:\n$match[0]");
+        }
     }
 
     /**

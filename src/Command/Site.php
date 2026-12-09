@@ -120,7 +120,7 @@ class Site extends Command
      *
      * ## EXAMPLES
      *
-     *     mw site read-only activate --reason='Upgrading to MediaWiki 1.46'
+     *     mw site read-only activate --reason='Upgrading to MediaWiki 1.47'
      *
      * @param string[] $args
      * @param array<string,string|bool> $assocArgs
