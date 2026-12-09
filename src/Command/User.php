@@ -254,7 +254,8 @@ class User extends Command
     }
 
     /**
-     * MediaWiki's session manager: a service since 1.45, before that a singleton.
+     * MediaWiki's session manager: a service since 1.44, and the singleton before it is
+     * deprecated since 1.45.
      */
     private function sessionManager(): SessionManagerInterface
     {
