@@ -58,6 +58,11 @@ if ( getenv( 'MW_CLI_TEST_INTERWIKI_CACHE' ) ) {
 if ( getenv( 'MW_CLI_TEST_READ_ONLY' ) ) {
 	$wgReadOnly = getenv( 'MW_CLI_TEST_READ_ONLY' );
 }
+// A database the wiki can't reach: no such SQLite directory or MariaDB server.
+if ( getenv( 'MW_CLI_TEST_DB_DOWN' ) ) {
+	$wgSQLiteDataDir = '/nonexistent';
+	$wgDBserver = 'nonexistent.invalid';
+}
 if ( !getenv( 'MW_CLI_TEST_NO_USERMERGE' ) ) {
 	wfLoadExtension( 'UserMerge' );
 	$wgUserMergeEnableDelete = !getenv( 'MW_CLI_TEST_NO_USERMERGE_DELETE' );
@@ -67,7 +72,8 @@ PHP
 		# Semantic MediaWiki stores no annotations from Parsoid, MediaWiki's default parser since
 		# 1.47 (https://github.com/SemanticMediaWiki/SemanticMediaWiki/issues/7205).
 		printf "\$wgUseParsoidParser = false;\n" >> LocalSettings.php
-		printf "wfLoadExtension( 'SemanticMediaWiki' );\n" >> LocalSettings.php
+		# Semantic MediaWiki connects while MediaWiki loads, before a command could see the error.
+		printf "if ( !getenv( 'MW_CLI_TEST_DB_DOWN' ) ) {\n\twfLoadExtension( 'SemanticMediaWiki' );\n}\n" >> LocalSettings.php
 		php maintenance/run.php update --quick
 	fi
 	# The snapshot starts with an empty job queue; Semantic MediaWiki's install queues jobs.

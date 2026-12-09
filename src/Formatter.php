@@ -38,7 +38,9 @@ class Formatter
 
         switch ($format) {
             case Format::Json:
-                echo json_encode($rows, self::JSON), "\n";
+                // Objects even when the fields are named 0, 1, … (SELECT 0, 1).
+                $objects = array_map(static fn (array $row): array|object => $row ? (object) $row : $row, $rows);
+                echo json_encode($objects, self::JSON), "\n";
                 break;
             case Format::Csv:
                 self::csv($fields, $rows);
@@ -143,7 +145,8 @@ class Formatter
      */
     private static function pick(array $row, array $fields): array
     {
-        return array_merge(
+        // Not array_merge(): it renumbers fields named like a number, e.g. from SELECT 1.
+        return array_replace(
             array_fill_keys($fields, null),
             array_intersect_key($row, array_flip($fields))
         );
