@@ -12,3 +12,8 @@ coverage:
         # New code must be fully covered.
         target: 100%
         threshold: 0%
+
+flag_management:
+  default_rules:
+    # Unit and Behat tests each run only on their own paths; reuse the last upload.
+    carryforward: true
