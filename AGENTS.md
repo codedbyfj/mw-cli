@@ -81,6 +81,7 @@ Tests come in two layers:
 
 Behat notes:
 
+- The test wiki sets `$wgDevelopmentWarnings`, so a deprecated MediaWiki call prints a PHP notice, and `When I run` and `When I try` fail on any `Deprecated:` or `Notice:` line in the output.
 - Always run Behat with `--no-interaction` (`composer test` does). A step without a definition otherwise waits for an answer at a prompt and never finishes.
 - Don't escape quotes inside a `When I run "…"` step; that breaks the step match. Write SQL to a file with `Given a file "/tmp/x.sql" with:` and run `mw maint sql /tmp/x.sql`.
 - IDs differ between MediaWiki versions (from 1.44 on, user 1 is "MediaWiki default", not Admin), so don't depend on them.

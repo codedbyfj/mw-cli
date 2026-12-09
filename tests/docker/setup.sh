@@ -16,6 +16,8 @@ if [ ! -f LocalSettings.php ]; then
 	# or refuse an upload, or run without UserMerge or with its deletion turned off, make the
 	# wiki read-only through $wgReadOnly, or read interwiki prefixes from $wgInterwikiCache.
 	cat >> LocalSettings.php <<'PHP'
+// Deprecation and other development warnings show up in the output, so scenarios catch them.
+$wgDevelopmentWarnings = true;
 $wgHooks['UserAddGroup'][] = static fn ( $user, &$group ) => getenv( 'MW_CLI_TEST_REFUSE_GROUP' ) !== $group;
 // A temporary directory that may not exist, so MediaWiki can't create temporary files.
 if ( getenv( 'MW_CLI_TEST_TMP_DIRECTORY' ) ) {
