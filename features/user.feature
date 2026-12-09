@@ -423,3 +423,100 @@ Feature: Manage user accounts
       """
       Delete user 'Bob' after merging into 'Admin'? [y/n]
       """
+
+  Scenario: Rename a user
+    When I run "mw user create Alice"
+    And I run "echo Hello | mw --user=Alice page create User:Alice"
+    And I run "echo Notes | mw page create User:Alice/Notes"
+    And I run "echo Draft | mw page create User:Alice/Draft"
+    And I run "echo Talk | mw page create 'User talk:Alice'"
+    And I run "echo Archive | mw page create 'User talk:Alice/Archive'"
+    And I run "echo Taken | mw page create User:Alicia/Draft"
+    And I run "echo Taken | mw page create 'User talk:Alicia'"
+    And I try "mw user rename Alice alice"
+    Then STDERR should contain:
+      """
+      Error: User 'Alice' already has that name.
+      """
+    When I try "mw --user=Alice user rename Alice Alicia"
+    Then STDERR should contain:
+      """
+      Error: User 'Alice' runs the rename (--user), so it can't be renamed.
+      """
+    When I run "mw --user=Admin user rename alice alicia --reason='Asked for it'"
+    Then STDOUT should be:
+      """
+      Success: Renamed user 'Alice' to 'Alicia'.
+      """
+    And STDERR should contain:
+      """
+      Warning: Page 'User:Alice/Draft' wasn't moved: A page already exists at [[:User:Alicia/Draft]]
+      """
+    And STDERR should contain:
+      """
+      Warning: Page 'User talk:Alice' and its subpages weren't moved:
+      """
+    When I run "mw page get 'User talk:Alice/Archive'"
+    Then STDOUT should be:
+      """
+      Archive
+      """
+    When I run "mw user get Alicia --fields=name,edits --format=csv"
+    Then STDOUT should be:
+      """
+      Field,Value
+      name,Alicia
+      edits,1
+      """
+    When I run "mw page get User:Alicia"
+    Then STDOUT should be:
+      """
+      Hello
+      """
+    When I run "mw page get User:Alice"
+    Then STDOUT should be:
+      """
+      #REDIRECT [[User:Alicia]]
+      """
+    When I run "mw page get User:Alicia/Notes"
+    Then STDOUT should be:
+      """
+      Notes
+      """
+    When I run "mw page get User:Alicia/Draft"
+    Then STDOUT should be:
+      """
+      Taken
+      """
+    When I run "mw log list --type=renameuser --fields=title,user,comment --format=csv"
+    Then STDOUT should be:
+      """
+      title,user,comment
+      User:Alice,Admin,"Asked for it"
+      """
+    When I try "mw user rename Alice Bob"
+    Then the return code should be 1
+    And STDERR should contain:
+      """
+      Error: User 'Alice' doesn't exist.
+      """
+    When I try "mw user rename Alicia Admin"
+    Then STDERR should contain:
+      """
+      Error: User 'Admin' already exists.
+      """
+    When I try "mw user rename Alicia 'a|b'"
+    Then STDERR should contain:
+      """
+      Error: Invalid user name 'a|b'.
+      """
+    When I try "mw user rename 'Maintenance script' Robot"
+    Then STDERR should contain:
+      """
+      Error: User 'Maintenance script' is a system user and can't be renamed.
+      """
+    When I try "MW_CLI_TEST_READ_ONLY=Maintenance mw user rename Alicia Bob"
+    Then STDERR should contain:
+      """
+      Error: The wiki is read-only: Maintenance.
+      """

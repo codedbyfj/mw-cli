@@ -9,16 +9,20 @@ use MediaWiki\Context\RequestContext;
 use MediaWiki\Deferred\DeferredUpdates;
 use MediaWiki\Deferred\SiteStatsUpdate;
 use MediaWiki\Parser\Sanitizer;
+use MediaWiki\RenameUser\RenameuserSQL;
 use MediaWiki\Session\SessionManager;
 use MediaWiki\Session\SessionManagerInterface;
+use MediaWiki\Title\Title;
 use MediaWiki\User\User as WikiUser;
 use MediaWiki\User\UserGroupMembership;
+use MediaWiki\User\UserNameUtils;
 use MergeUser;
 use MwCli\Command;
 use MwCli\Format;
 use MwCli\Formatter;
 use MwCli\Groups;
 use MwCli\Runner;
+use StatusValue;
 use stdClass;
 use UserMergeLogger;
 use Wikimedia\Rdbms\IDatabase;
@@ -512,6 +516,117 @@ class User extends Command
             Runner::warning("User '{$user->getName()}' isn't in group '$group'.");
         }
         $this->saveGroups($user, [], array_intersect($groups, $before), $assocArgs);
+    }
+
+    /**
+     * Renames a user account.
+     *
+     * The user page, the user talk page and their subpages move to the new name and leave
+     * redirects behind, as on Special:RenameUser by default. The change is logged in the rename
+     * log, by the user from --user.
+     *
+     * ## OPTIONS
+     *
+     * <user>
+     * : User name, or ID if no user has that name.
+     *
+     * <new-name>
+     * : New user name.
+     *
+     * [--reason=<reason>]
+     * : Reason for the rename log.
+     *
+     * ## EXAMPLES
+     *
+     *     mw user rename Alice Alicia --reason='Asked for it'
+     *
+     * @param string[] $args
+     * @param array<string,string|bool> $assocArgs
+     */
+    public function rename(array $args, array $assocArgs): void
+    {
+        $user = $this->existing($args[0]);
+        $old = $user->getName();
+        if ($user->isSystemUser() || $user->isTemp()) {
+            $kind = $user->isTemp() ? 'a temporary account' : 'a system user';
+            Runner::error("User '$old' is $kind and can't be renamed.");
+        }
+        $new = $this->newName($user, $args[1]);
+        // A local rename would detach the account from its global account.
+        $central = $this->services()->getCentralIdLookupFactory()->getNonLocalLookup();
+        $attached = $central?->isAttached($user);
+        $attached && Runner::error("User '$old' belongs to a global account, so rename it there.");
+        $this->failIfReadOnly();
+        $performer = $this->performer();
+        // MediaWiki would log the rename under the old name, which then no longer exists.
+        if ($performer->getId() === $user->getId()) {
+            Runner::error("User '$old' runs the rename (--user), so it can't be renamed.");
+        }
+        // Extensions can refuse a rename, as on Special:RenameUser, after all other checks.
+        $hooks = $this->services()->getHookContainer();
+        $allowed = $hooks->run('RenameUserAbort', [$user->getId(), $old, $new]);
+        $allowed || Runner::error("An extension refused to rename user '$old'.");
+        $renamer = new RenameuserSQL($old, $new, $user->getId(), $performer, [
+            'reason' => (string) ($assocArgs['reason'] ?? ''),
+        ]);
+        // rename() returns a bool and is deprecated since 1.44, renameUser() returns a status.
+        $result = $renamer->{version_compare(MW_VERSION, '1.44', '<') ? 'rename' : 'renameUser'}();
+        $renamed = is_bool($result) ? $result : $result->isOK();
+        $renamed || Runner::error("Renaming user '$old' failed.");
+        $titles = $this->services()->getTitleFactory();
+        $oldPage = $titles->makeTitle(NS_USER, $old);
+        $newPage = $titles->makeTitle(NS_USER, $new);
+        $this->moveUserPages($performer, $oldPage, $newPage);
+        $this->moveUserPages($performer, $oldPage->getTalkPage(), $newPage->getTalkPage());
+        Runner::success("Renamed user '$old' to '$new'.");
+    }
+
+    /**
+     * The new name for a rename, as MediaWiki stores it, or fails if it's invalid or taken.
+     */
+    private function newName(WikiUser $user, string $input): string
+    {
+        // Creatable names leave out those reserved for temporary accounts.
+        $new = (string) $this->services()->getUserNameUtils()
+            ->getCanonical($input, UserNameUtils::RIGOR_CREATABLE);
+        if ($new === '') {
+            Runner::error("Invalid user name '$input'.");
+        }
+        $taken = $this->services()->getUserIdentityLookup()
+            ->getUserIdentityByName($new, IDBAccessObject::READ_LATEST);
+        if ($taken) {
+            Runner::error($taken->getId() === $user->getId()
+                ? "User '{$user->getName()}' already has that name."
+                : "User '$new' already exists.");
+        }
+        return $new;
+    }
+
+    /**
+     * Moves a user page and then its subpages. A page that can't be moved gets a warning; if it's
+     * the user page, its subpages stay too, as in MediaWiki 1.44 and later.
+     */
+    private function moveUserPages(WikiUser $performer, Title $from, Title $to): void
+    {
+        $move = $this->services()->getMovePageFactory()->newMovePage($from, $to);
+        $move->setMaximumMovedPages(-1);
+        $reason = RequestContext::getMain()
+            ->msg('renameuser-move-log', $from->getText(), $to->getText())
+            ->inContentLanguage()->text();
+        $status = $from->exists() ? $move->move($performer, $reason, true) : StatusValue::newGood();
+        $results = [$from->getPrefixedText() => $status];
+        if ($status->isOK()) {
+            // No value if the namespace has no subpages.
+            $results += $move->moveSubpages($performer, $reason, true)->getValue() ?? [];
+        }
+        foreach ($results as $page => $result) {
+            if (!$result->isOK()) {
+                $what = $result === $status
+                    ? "Page '$page' and its subpages weren't"
+                    : "Page '$page' wasn't";
+                Runner::warning("$what moved: " . $this->statusText($result));
+            }
+        }
     }
 
     /**
