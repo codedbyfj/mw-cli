@@ -1,4 +1,4 @@
-# Shared by phpstan.neon.dist (MediaWiki 1.43) and phpstan-mw146.neon.dist (MediaWiki 1.46).
+# Shared by phpstan.neon.dist (MediaWiki 1.43) and phpstan-mw147.neon.dist (MediaWiki 1.47).
 parameters:
   level: 8
   paths:

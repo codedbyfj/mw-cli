@@ -62,6 +62,9 @@ if ( !getenv( 'MW_CLI_TEST_NO_USERMERGE' ) ) {
 }
 PHP
 	if [ "$SMW" = 1 ]; then
+		# Semantic MediaWiki stores no annotations from Parsoid, MediaWiki's default parser since
+		# 1.47 (https://github.com/SemanticMediaWiki/SemanticMediaWiki/issues/7205).
+		printf "\$wgUseParsoidParser = false;\n" >> LocalSettings.php
 		printf "wfLoadExtension( 'SemanticMediaWiki' );\n" >> LocalSettings.php
 		php maintenance/run.php update --quick
 	fi

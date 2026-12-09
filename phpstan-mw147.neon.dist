@@ -1,0 +1,11 @@
+# Catches MediaWiki APIs removed after 1.43 (e.g. MainConfigNames::BaseDirectory, removed in 1.44).
+includes:
+  - phpstan-base.neon
+parameters:
+  # Own cache, so running both configs doesn't invalidate the other's.
+  resultCachePath: %tmpDir%/resultCache-mw147.php
+  scanDirectories:
+    - vendor/mediawiki/core-1.47/includes
+    - vendor/mediawiki/core-1.47/maintenance/includes
+  scanFiles:
+    - tests/phpstan/aliases-mw147.stub

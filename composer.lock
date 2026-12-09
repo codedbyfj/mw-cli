@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "49d16a14c7c33c706cd7b5f16acf994d",
+    "content-hash": "b026bdcffff04eea0e8ae5dc0912f8ba",
     "packages": [],
     "packages-dev": [
         {
@@ -505,14 +505,14 @@
             "description": "MediaWiki 1.43 source for static analysis only."
         },
         {
-            "name": "mediawiki/core-1.46",
-            "version": "1.46.3",
+            "name": "mediawiki/core-1.47",
+            "version": "1.47.0",
             "dist": {
                 "type": "zip",
-                "url": "https://github.com/wikimedia/mediawiki/archive/refs/tags/1.46.3.zip"
+                "url": "https://github.com/wikimedia/mediawiki/archive/refs/tags/1.47.0.zip"
             },
             "type": "library",
-            "description": "MediaWiki 1.46 source for static analysis only."
+            "description": "MediaWiki 1.47 source for static analysis only."
         },
         {
             "name": "mediawiki/semantic-media-wiki-src",

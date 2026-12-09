@@ -1,0 +1,16 @@
+<?php
+
+// MediaWiki moved these classes into namespaces (ManualLogEntry and File in 1.44, UploadBase in
+// 1.46) and keeps the old names as class_alias(), which PHPStan doesn't see. 1.43 only has the old
+// names, so mw uses those.
+class ManualLogEntry extends MediaWiki\Logging\ManualLogEntry
+{
+}
+
+abstract class UploadBase extends MediaWiki\Upload\UploadBase
+{
+}
+
+abstract class File extends MediaWiki\FileRepo\File\File
+{
+}
