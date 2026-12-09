@@ -38,7 +38,7 @@ class Message extends Command
     {
         $key = $this->key($args[0]);
         [$base, , $language] = $this->split($key);
-        $text = $this->services()->getMessageCache()->get($base, true, $language);
+        $text = $this->text($base, $language);
         if ($text === false) {
             Runner::error("Message '$key' doesn't exist.");
         }
@@ -96,7 +96,7 @@ class Message extends Command
         if (
             !$exists
             && (str_contains($base, '/')
-                || $this->services()->getMessageCache()->get($base, true, $language) === false)
+                || $this->text($base, $language) === false)
         ) {
             Runner::error("Message '$key' doesn't exist.");
         }
@@ -174,10 +174,9 @@ class Message extends Command
         $defaults = ['key', 'customized'];
         // Reading a text is slow, so only when it's shown.
         if (in_array('value', Formatter::fields($assocArgs, $defaults, null), true)) {
-            $cache = $this->services()->getMessageCache();
             foreach ($rows as &$row) {
                 [$base, , $language] = $this->split($row['key']);
-                $row['value'] = (string) $cache->get($base, true, $language);
+                $row['value'] = (string) $this->text($base, $language);
             }
             unset($row);
         }
@@ -193,8 +192,20 @@ class Message extends Command
         if ($key === '') {
             Runner::error("Invalid message key '$input'.");
         }
-        // Static in 1.43, an instance method in 1.46; calling it on the instance works in both.
+        // Static in 1.43, an instance method since 1.44; calling it on the instance works in both.
         return $this->services()->getMessageCache()->normalizeKey($key);
+    }
+
+    /**
+     * The text of a message in a language, from the wiki's page or MediaWiki's default, or false.
+     */
+    private function text(string $base, Language $language): string|false
+    {
+        // MessageCache::get(): 1.43 deprecates a language code, 1.44 deprecates a Language (with
+        // a warning since 1.45), and 1.47 only takes the code.
+        $legacy = version_compare(MW_VERSION, '1.44', '<');
+        return $this->services()->getMessageCache()
+            ->get($base, true, $legacy ? $language : $language->getCode());
     }
 
     /**
