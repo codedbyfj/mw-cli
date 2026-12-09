@@ -86,13 +86,18 @@ Feature: Query the wiki's database and show its tables, size and status
       """
 
   Scenario: Show tables and size
-    When I run "mw db tables 'user_*' revision --limit=3"
+    When I run "mw db tables 'page_p*' revision"
     Then STDOUT should be:
       """
       name
+      page_props
       revision
-      user_autocreate_serial
-      user_former_groups
+      """
+    When I run "mw db tables 'page*' --limit=1"
+    Then STDOUT should be:
+      """
+      name
+      page
       """
     When I run "mw db tables 'no_such*' --format=count"
     Then STDOUT should be:
