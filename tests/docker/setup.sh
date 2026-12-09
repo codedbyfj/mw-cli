@@ -55,6 +55,14 @@ if ( getenv( 'MW_CLI_TEST_INTERWIKI_CACHE' ) ) {
 		'__global:aa' => '1 https://aa.example.org/$1',
 	];
 }
+// Another main cache than APCu, e.g. 1 for CACHE_DB, -1 for CACHE_ANYTHING or 'apcu'.
+$mainCache = (string)getenv( 'MW_CLI_TEST_MAIN_CACHE' );
+if ( $mainCache !== '' ) {
+	$wgMainCacheType = is_numeric( $mainCache ) ? (int)$mainCache : $mainCache;
+}
+if ( getenv( 'MW_CLI_TEST_NO_CACHE_EPOCH' ) ) {
+	$wgInvalidateCacheOnLocalSettingsChange = false;
+}
 if ( getenv( 'MW_CLI_TEST_READ_ONLY' ) ) {
 	$wgReadOnly = getenv( 'MW_CLI_TEST_READ_ONLY' );
 }
