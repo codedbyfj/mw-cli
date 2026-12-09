@@ -12,4 +12,5 @@ parameters:
     - vendor/mediawiki/user-merge-src/includes
     - vendor/mediawiki/semantic-media-wiki-src/src
   scanFiles:
+    - tests/phpstan/constants.stub
     - tests/phpstan/ip-utils.stub

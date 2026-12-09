@@ -1,0 +1,4 @@
+<?php
+
+// MediaWiki defines this while it loads, so the analysed sources don't declare it.
+define('MW_CONFIG_FILE', (string) getenv('MW_CONFIG_FILE'));
