@@ -18,6 +18,7 @@ use MediaWiki\Revision\SlotRecord;
 use MediaWiki\Title\Title;
 use MediaWiki\User\User;
 use MediaWiki\User\UserNameUtils;
+use SMW\Query\QueryProcessor;
 use StatusValue;
 use Wikimedia\Diff\Diff;
 use Wikimedia\Diff\UnifiedDiffFormatter;
@@ -387,6 +388,18 @@ abstract class Command
             Runner::error('--limit must be a positive number.');
         }
         return (int) $limit;
+    }
+
+    /**
+     * Fails unless Semantic MediaWiki 7 or later is loaded. $command names the command in the
+     * error.
+     */
+    protected function needsSmw(string $command): void
+    {
+        // SMW\Query\QueryProcessor is new in SMW 7.
+        $loaded = $this->services()->getExtensionRegistry()->isLoaded('SemanticMediaWiki')
+            && class_exists(QueryProcessor::class);
+        $loaded || Runner::error("$command needs Semantic MediaWiki 7 or later.");
     }
 
     /**

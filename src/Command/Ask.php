@@ -53,13 +53,7 @@ class Ask extends Command
      */
     public function __invoke(array $args, array $assocArgs): void
     {
-        // SMW\Query\QueryProcessor is new in SMW 7.
-        if (
-            !$this->services()->getExtensionRegistry()->isLoaded('SemanticMediaWiki')
-            || !class_exists(QueryProcessor::class)
-        ) {
-            Runner::error('mw ask needs Semantic MediaWiki 7 or later.');
-        }
+        $this->needsSmw('mw ask');
         // Split on single | outside [[ ]]. A double || is OR, as in [[A::x||y]] or
         // [[A::x]] || [[B::y]].
         $parts = preg_split('/(?<!\|)\|(?!\|)(?![^\[\]]*\]\])/', $args[0]) ?: [];

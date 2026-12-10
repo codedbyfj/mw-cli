@@ -15,7 +15,7 @@ The [command reference](https://tyrann0us.github.io/mw-cli/commands.html) lists 
 
 * PHP 8.1 or later on the host that runs MediaWiki.
 * MediaWiki 1.43 or later.
-* Semantic MediaWiki 7 or later, only for `mw ask`.
+* Semantic MediaWiki 7 or later, only for `mw ask` and `mw smw`.
 * The UserMerge extension, only for `mw user delete --reassign`.
 
 ## Installation
