@@ -85,27 +85,29 @@ class Job extends Command
         $types = $this->queues($this->types($args));
         $group = $this->services()->getJobQueueGroup();
         $formatter = $this->services()->getTitleFormatter();
-        $rows = [];
-        foreach ($types as $queueType) {
-            // The queue has no limit of its own, so the iteration stops at it.
-            foreach ($group->get($queueType)->getAllQueuedJobs() as $job) {
-                $params = $job->getParams();
-                // Only the database queue gives jobs an ID. Its timestamps are YmdHis, the Redis
-                // queue's are Unix times.
-                $id = $job->getMetadata('id');
-                $queued = $job->getMetadata('timestamp');
-                $rows[] = [
-                    'id' => $id === null ? null : (int) $id,
-                    'type' => $job->getType(),
-                    'title' => self::title($params, $formatter),
-                    'timestamp' => self::timestamp(is_int($queued) ? "@$queued" : $queued),
-                    'params' => array_diff_key($params, ['namespace' => true, 'title' => true]),
-                ];
-                if (count($rows) === $limit) {
-                    break 2;
+        $rows = (static function () use ($types, $group, $formatter, $limit): \Generator {
+            $count = 0;
+            foreach ($types as $queueType) {
+                // The queue has no limit of its own, so the iteration stops at it.
+                foreach ($group->get($queueType)->getAllQueuedJobs() as $job) {
+                    $params = $job->getParams();
+                    // Only the database queue gives jobs an ID. Its timestamps are YmdHis, the Redis
+                    // queue's are Unix times.
+                    $id = $job->getMetadata('id');
+                    $queued = $job->getMetadata('timestamp');
+                    yield [
+                        'id' => $id === null ? null : (int) $id,
+                        'type' => $job->getType(),
+                        'title' => self::title($params, $formatter),
+                        'timestamp' => self::timestamp(is_int($queued) ? "@$queued" : $queued),
+                        'params' => array_diff_key($params, ['namespace' => true, 'title' => true]),
+                    ];
+                    if (++$count === $limit) {
+                        return;
+                    }
                 }
             }
-        }
+        })();
         Formatter::items($rows, $assocArgs, ['id', 'type', 'title', 'timestamp']);
     }
 

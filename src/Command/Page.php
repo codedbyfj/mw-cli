@@ -13,6 +13,7 @@ use MediaWiki\Revision\RevisionRecord;
 use MediaWiki\Revision\SlotRecord;
 use MediaWiki\Title\Title;
 use MwCli\Command;
+use MwCli\Format;
 use MwCli\Formatter;
 use MwCli\Runner;
 use stdClass;
@@ -279,6 +280,8 @@ class Page extends Command
         }
     }
 
+    private const LIST_BATCH = 500;
+
     /**
      * Lists pages.
      *
@@ -348,30 +351,66 @@ class Page extends Command
         $db = $this->services()->getConnectionProvider()->getReplicaDatabase();
         $store = $this->services()->getPageStore();
         // Only fetchPageRecords() selects the columns itself.
-        $query = $store->newSelectQueryBuilder($db)->select($store->getSelectFields())
-            ->caller(__METHOD__);
-        $this->applyLimit($query, $assocArgs);
-        $query->orderBy(...self::pageOrder($assocArgs));
+        $query = $store->newSelectQueryBuilder($db)->caller(__METHOD__);
+        $limit = $this->limit($assocArgs);
+        [$columns, $direction] = self::pageOrder($assocArgs);
         $this->filterPages($query, $db, $assocArgs);
-
-        $titles = $this->services()->getTitleFactory();
-        $rows = [];
-        foreach ($query->fetchResultSet() as $row) {
-            /** @var stdClass $row */
-            $title = $titles->makeTitle((int) $row->page_namespace, $row->page_title);
-            $rows[] = [
-                'id' => (int) $row->page_id,
-                'title' => $title->getPrefixedText(),
-                'namespace' => (int) $row->page_namespace,
-                'redirect' => (bool) $row->page_is_redirect,
-                'length' => (int) $row->page_len,
-                'touched' => self::timestamp($row->page_touched),
-                'latest' => (int) $row->page_latest,
-                // Pages from before content models were stored use their title's default.
-                'model' => $row->page_content_model ?? $title->getContentModel(),
-            ];
+        if (Format::fromOption($assocArgs) === Format::Count && !isset($assocArgs['field'])) {
+            $this->applyLimit($query, $assocArgs);
+            Runner::line((string) $query->fetchRowCount());
+            return;
         }
+        $query->select($store->getSelectFields())->orderBy($columns, $direction);
+        $rows = $this->pageRows($db, $query, $columns, $direction, $limit);
         Formatter::items($rows, $assocArgs, ['id', 'title']);
+    }
+
+    /**
+     * Yields page list rows in keyset-paginated batches.
+     *
+     * @param string[] $columns
+     * @return \Generator<int,array<string,mixed>>
+     */
+    private function pageRows(
+        IReadableDatabase $db,
+        PageSelectQueryBuilder $query,
+        array $columns,
+        string $direction,
+        ?int $limit
+    ): \Generator {
+
+        $batchSize = max(1, (int) (getenv('MW_CLI_TEST_PAGE_BATCH') ?: self::LIST_BATCH));
+        $titles = $this->services()->getTitleFactory();
+        $after = null;
+        $count = 0;
+        do {
+            $batch = clone $query;
+            if ($after) {
+                $batch->andWhere($db->buildComparison($direction === 'ASC' ? '>' : '<', $after));
+            }
+            $size = $limit === null ? $batchSize : min($batchSize, $limit - $count);
+            $result = $batch->limit($size)->fetchResultSet();
+            foreach ($result as $row) {
+                /** @var stdClass $row */
+                $title = $titles->makeTitle((int) $row->page_namespace, $row->page_title);
+                yield [
+                    'id' => (int) $row->page_id,
+                    'title' => $title->getPrefixedText(),
+                    'namespace' => (int) $row->page_namespace,
+                    'redirect' => (bool) $row->page_is_redirect,
+                    'length' => (int) $row->page_len,
+                    'touched' => self::timestamp($row->page_touched),
+                    'latest' => (int) $row->page_latest,
+                    // Pages from before content models were stored use their title's default.
+                    'model' => $row->page_content_model ?? $title->getContentModel(),
+                ];
+                $after = array_combine(
+                    $columns,
+                    array_map(static fn (string $column): mixed => $row->$column, $columns)
+                );
+                $count++;
+            }
+        } while ($result->numRows() === $size && ($limit === null || $count < $limit));
     }
 
     /**

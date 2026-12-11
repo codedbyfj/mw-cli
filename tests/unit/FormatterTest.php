@@ -57,6 +57,37 @@ class FormatterTest extends TestCase
         Formatter::items(self::ROWS, $assoc, ['id', 'title']);
     }
 
+    #[DataProvider('provideFormats')]
+    public function testItemsAcceptsGenerator(array $assoc, string $expected): void
+    {
+        $this->expectOutputString($expected);
+        $rows = (static function (): \Generator {
+            yield from self::ROWS;
+        })();
+        Formatter::items($rows, $assoc, ['id', 'title']);
+    }
+
+    public static function provideEmptyFormats(): array
+    {
+        return [
+            'table' => [ [], "id\ttitle\n" ],
+            'json' => [ [ 'format' => 'json' ], "[]\n" ],
+            'csv' => [ [ 'format' => 'csv' ], "id,title\n" ],
+            'yaml' => [ [ 'format' => 'yaml' ], "---\n" ],
+            'ids' => [ [ 'format' => 'ids' ], "\n" ],
+            'count' => [ [ 'format' => 'count' ], "0\n" ],
+            'field' => [ [ 'field' => 'id' ], '' ],
+            'field as json' => [ [ 'field' => 'id', 'format' => 'json' ], "[]\n" ],
+        ];
+    }
+
+    #[DataProvider('provideEmptyFormats')]
+    public function testEmptyGenerator(array $assoc, string $expected): void
+    {
+        $this->expectOutputString($expected);
+        Formatter::items(new \EmptyIterator(), $assoc, ['id', 'title']);
+    }
+
     public function testItemTableIsFieldValuePairs(): void
     {
         $this->expectOutputString("Field\tValue\nid\t1\ntitle\tMain Page\nns\t0\n");

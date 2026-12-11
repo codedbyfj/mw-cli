@@ -236,6 +236,32 @@ Feature: Read, edit and manage pages
       Error: Unknown namespace ''.
       """
 
+  Scenario: List pages across multiple batches in order
+    When I run "echo 1 | mw page create Alpha && echo 2 | mw page create Beta && echo 3 | mw page create Gamma && echo 4 | mw page create Delta && echo 5 | mw page create Epsilon"
+    And I run "MW_CLI_TEST_PAGE_BATCH=2 mw page list --namespace=0 --orderby=title --order=asc --field=title"
+    Then STDOUT should be:
+      """
+      Alpha
+      Beta
+      Delta
+      Epsilon
+      Gamma
+      Main Page
+      """
+    When I run "MW_CLI_TEST_PAGE_BATCH=2 mw page list --namespace=0 --orderby=title --order=desc --limit=4 --field=title"
+    Then STDOUT should be:
+      """
+      Main Page
+      Gamma
+      Epsilon
+      Delta
+      """
+    When I run "mw page list --namespace=0 --limit=3 --format=count"
+    Then STDOUT should be:
+      """
+      3
+      """
+
   Scenario: List pages in a category
     When I run "echo '[[Category:Fruit]]' | mw page create Apple && echo '[[Category:Fruit]]' | mw page create Banana"
     And I run "echo '[[Category:Fruit]]' | mw page create Category:Citrus && echo '[[Category:Fruit]]' | mw page create Help:Apple"
