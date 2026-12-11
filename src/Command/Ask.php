@@ -8,9 +8,8 @@ use MediaWiki\Context\RequestContext;
 use MwCli\Command;
 use MwCli\Formatter;
 use MwCli\Runner;
-use SMW\ProcessingErrorMsgHandler;
+use MwCli\SmwQuery;
 use SMW\Query\PrintRequest;
-use SMW\Query\QueryProcessor;
 use SMW\Services\ServicesFactory;
 
 /**
@@ -65,18 +64,8 @@ class Ask extends Command
         if ($limit !== null) {
             $params[] = "limit=$limit";
         }
-        [$query] = QueryProcessor::getQueryAndParamsFromFunctionParams(
-            $params,
-            SMW_OUTPUT_WIKI,
-            QueryProcessor::SPECIAL_PAGE,
-            false
-        );
-        // The store adds errors too, e.g. for unknown properties, and then returns no rows.
-        $result = ServicesFactory::getInstance()->getStore()->getQueryResult($query);
-        $errors = self::englishErrors($result->getErrors());
-        if ($errors) {
-            Runner::error(implode(' ', $errors));
-        }
+        $smw = new SmwQuery(ServicesFactory::getInstance()->getStore(), RequestContext::getMain());
+        $result = $smw->fromParams($params);
         // One field per printout, so the columns are the same with no results.
         $fields = array_map(
             static fn (PrintRequest $printout): string => $printout->isMode(PrintRequest::PRINT_THIS)
@@ -103,25 +92,6 @@ class Ask extends Command
         // The limit may come from --limit, limit= or offset= in the query, or SMW's maximum.
         if ($result->hasFurtherResults()) {
             Runner::warning('There are more results than shown.');
-        }
-    }
-
-    /**
-     * SMW's errors in English, like mw's own. Its decoder only knows the user and content
-     * language, so the user language is English for this call only.
-     *
-     * @param array<mixed> $errors
-     * @return string[]
-     */
-    private static function englishErrors(array $errors): array
-    {
-        $context = RequestContext::getMain();
-        $language = $context->getLanguage();
-        $context->setLanguage('en');
-        try {
-            return ProcessingErrorMsgHandler::normalizeAndDecodeMessages($errors);
-        } finally {
-            $context->setLanguage($language);
         }
     }
 }
