@@ -14,3 +14,19 @@ abstract class UploadBase extends MediaWiki\Upload\UploadBase
 abstract class File extends MediaWiki\FileRepo\File\File
 {
 }
+
+class WikiExporter extends MediaWiki\Export\WikiExporter
+{
+}
+
+class DumpOutput extends MediaWiki\Export\DumpOutput
+{
+}
+
+class DumpFileOutput extends MediaWiki\Export\DumpFileOutput
+{
+}
+
+class ImportStreamSource extends MediaWiki\Import\ImportStreamSource
+{
+}
