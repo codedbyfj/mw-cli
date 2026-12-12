@@ -6,6 +6,7 @@ set -e
 find /var/www/html/images -mindepth 1 -maxdepth 1 ! -name .htaccess ! -name README -exec rm -rf {} +
 # Scripts a scenario serves through the test wiki's web server, e.g. redirects for URL imports.
 rm -rf /var/www/html/scenario
+cp -a /var/www/LocalSettings.php.snapshot /var/www/html/LocalSettings.php
 if [ "$DB" = mariadb ]; then
 	mariadb -h db -uroot -proot -e 'DROP DATABASE wiki; CREATE DATABASE wiki'
 	mariadb -h db -uroot -proot wiki < /var/www/snapshot.sql

@@ -96,3 +96,47 @@ Feature: Show the configuration
       """
       smwgQEnabled
       """
+
+  Scenario: Settings can be updated and added in LocalSettings.php
+    When I run "mw config set Sitename 'Updated Wiki'"
+    Then STDOUT should be:
+      """
+      Success: Set 'wgSitename'.
+      """
+    When I run "mw config get Sitename"
+    Then STDOUT should be:
+      """
+      Updated Wiki
+      """
+    When I run "mw config set EnableUploads true --json"
+    Then STDOUT should be:
+      """
+      Success: Set 'wgEnableUploads'.
+      """
+    When I run "mw config get EnableUploads"
+    Then STDOUT should be:
+      """
+      true
+      """
+    When I run "mw config set MaxUploadSize 1024*1024 --raw"
+    Then STDOUT should be:
+      """
+      Success: Set 'wgMaxUploadSize'.
+      """
+    When I run "mw config get MaxUploadSize"
+    Then STDOUT should be:
+      """
+      1048576
+      """
+    When I try "mw config set Nope foo"
+    Then the return code should be 1
+    And STDERR should contain:
+      """
+      Error: Unknown setting 'Nope'.
+      """
+    When I try "mw config set Sitename foo --json --raw"
+    Then the return code should be 1
+    And STDERR should contain:
+      """
+      Error: Pass --json or --raw, not both.
+      """

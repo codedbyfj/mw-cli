@@ -86,6 +86,7 @@ PHP
 	fi
 	# The snapshot starts with an empty job queue; Semantic MediaWiki's install queues jobs.
 	php maintenance/run.php runJobs --quiet
+	cp -a /var/www/html/LocalSettings.php /var/www/LocalSettings.php.snapshot
 	if [ "$DB" = mariadb ]; then
 		mariadb-dump -h db -uroot -proot wiki > /var/www/snapshot.sql
 	else
