@@ -94,15 +94,65 @@ Feature: Run Action API modules
       Error: Give --titles, --redirects once; join values with |.
       """
 
-  Scenario: Api refuses modules that write
+  Scenario: Api runs a module that writes as --user
+    When I run "mw --user=Admin api edit --title=Sandbox --text=Hello --summary=Test --token=bogus"
+    Then STDOUT should contain:
+      """
+      "result":"Success"
+      """
+    And STDOUT should not contain:
+      """
+      warnings
+      """
+    When I run "mw page get Sandbox"
+    Then STDOUT should be:
+      """
+      Hello
+      """
+    # The module's prefix applies to the token too (linktoken), so this fails only after it.
+    When I try "mw --user=Admin api linkaccount --linkreturnurl=http://localhost/ --linkrequests=x"
+    Then the return code should be 1
+    And STDOUT should contain:
+      """
+      {"error":{"code":"reauthenticate",
+      """
+    When I run "mw user create Alice"
+    And I try "mw --user=Alice api protect --title=Sandbox --protections=edit=sysop"
+    Then the return code should be 1
+    And STDOUT should contain:
+      """
+      {"error":{"code":"permissiondenied",
+      """
+
+  Scenario: Api needs --user for a module that writes
     When I try "mw api edit --title=Sandbox --text=Hello"
     Then the return code should be 1
     And STDERR should contain:
       """
-      Error: The 'edit' module writes to the wiki. 'mw api' only runs modules that read.
+      Error: The 'edit' module writes to the wiki, so it needs --user.
       """
     When I try "mw page get Sandbox"
     Then STDERR should contain:
       """
       Error: Page 'Sandbox' doesn't exist.
+      """
+
+  Scenario: Api refuses modules that log in or take a password
+    When I try "mw --user=Admin api login --lgname=Admin --lgpassword=secret"
+    Then the return code should be 1
+    And STDERR should contain:
+      """
+      Error: The 'login' module takes a password, so 'mw api' doesn't run it.
+      """
+    When I try "mw api validatepassword --password=secret"
+    Then the return code should be 1
+    And STDERR should contain:
+      """
+      Error: The 'validatepassword' module takes a password, so 'mw api' doesn't run it.
+      """
+    When I try "mw --user=Admin api logout"
+    Then the return code should be 1
+    And STDERR should contain:
+      """
+      Error: 'mw api' has no session to log out of.
       """
