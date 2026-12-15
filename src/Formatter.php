@@ -18,33 +18,43 @@ class Formatter
     /**
      * A list of records.
      *
-     * @param iterable<array<string,mixed>> $rows
+     * @param array<array<string,mixed>>|Iterator<mixed,array<string,mixed>> $rows
      * @param array<string,string|bool> $assoc
      * @param string[] $defaultFields Shown unless --fields is passed.
      */
-    public static function items(iterable $rows, array $assoc, array $defaultFields): void
+    public static function items(array|Iterator $rows, array $assoc, array $defaultFields): void
     {
-        $iterator = is_array($rows)
-            ? new ArrayIterator($rows)
-            : (static function (iterable $rows): Generator {
-                yield from $rows;
-            })($rows);
+        $iterator = is_array($rows) ? new ArrayIterator($rows) : $rows;
         $iterator->rewind();
         $first = $iterator->valid() ? $iterator->current() : null;
         $fields = self::fields($assoc, $defaultFields, $first);
         $format = Format::fromOption($assoc);
-        if (isset($assoc['field'])) {
-            self::streamField($iterator, $fields[0], $format);
+        // Each format reads the rows from the start again, which a generator allows before its
+        // second row.
+        $rows = self::map($iterator, static fn (array $row): array => self::pick($row, $fields));
+        // --format=count prints the number of rows, also with --field.
+        if (isset($assoc['field']) && $format !== Format::Count) {
+            $values = self::map($rows, static fn (array $row): mixed => $row[$fields[0]]);
+            if ($format === Format::Json) {
+                self::jsonList($values);
+                return;
+            }
+            foreach ($values as $value) {
+                echo self::scalar($value), "\n";
+            }
             return;
         }
 
         match ($format) {
-            Format::Json => self::streamJson($iterator, $fields),
-            Format::Csv => self::csv($fields, self::picked($iterator, $fields)),
-            Format::Yaml => self::streamYaml($iterator, $fields),
-            Format::Ids => self::streamIds($iterator, $fields),
-            Format::Count => self::streamCount($iterator),
-            default => self::streamTable($fields, $iterator),
+            // Objects even when the fields are named 0, 1, … (SELECT 0, 1).
+            Format::Json => self::jsonList(
+                self::map($rows, static fn (array $row): array|object => $row ? (object) $row : $row)
+            ),
+            Format::Csv => self::csv($fields, $rows),
+            Format::Yaml => self::yamlList($rows),
+            Format::Ids => self::ids($rows, $fields),
+            Format::Count => print iterator_count($iterator) . "\n",
+            default => self::table($fields, $rows),
         };
     }
 
@@ -84,7 +94,7 @@ class Formatter
                 echo "---\n" . self::yamlMap($row, '');
                 break;
             default:
-                self::streamTable(['Field', 'Value'], new ArrayIterator($pairs()));
+                self::table(['Field', 'Value'], $pairs());
         }
     }
 
@@ -148,112 +158,61 @@ class Formatter
     }
 
     /**
-     * @param Iterator<mixed,array<string,mixed>> $rows
-     * @param string[] $fields
-     * @return Generator<int,array<string,mixed>>
+     * @param iterable<mixed> $items
+     * @return Generator<int,mixed>
      */
-    private static function picked(Iterator $rows, array $fields): Generator
+    private static function map(iterable $items, callable $callback): Generator
     {
-        while ($rows->valid()) {
-            yield self::pick($rows->current(), $fields);
-            $rows->next();
+        foreach ($items as $item) {
+            yield $callback($item);
         }
     }
 
     /**
-     * @param Iterator<mixed,array<string,mixed>> $rows
+     * One JSON array, written item by item.
+     *
+     * @param Generator<int,mixed> $items
      */
-    private static function streamField(Iterator $rows, string $field, Format $format): void
-    {
-        if ($format === Format::Json) {
-            echo '[';
-            $first = true;
-            while ($rows->valid()) {
-                $value = $rows->current()[$field] ?? null;
-                echo ($first ? '' : ',') . json_encode($value, self::JSON);
-                $first = false;
-                $rows->next();
-            }
-            echo "]\n";
-            return;
-        }
-        while ($rows->valid()) {
-            echo self::scalar($rows->current()[$field] ?? null), "\n";
-            $rows->next();
-        }
-    }
-
-    /**
-     * @param Iterator<mixed,array<string,mixed>> $rows
-     * @param string[] $fields
-     */
-    private static function streamJson(Iterator $rows, array $fields): void
+    private static function jsonList(Generator $items): void
     {
         echo '[';
-        $first = true;
-        while ($rows->valid()) {
-            $picked = self::pick($rows->current(), $fields);
-            // Objects even when the fields are named 0, 1, … (SELECT 0, 1).
-            $item = $picked ? (object) $picked : $picked;
-            echo ($first ? '' : ',') . json_encode($item, self::JSON);
-            $first = false;
-            $rows->next();
+        foreach ($items as $index => $item) {
+            echo $index ? ',' : '', json_encode($item, self::JSON);
         }
         echo "]\n";
     }
 
     /**
-     * @param Iterator<mixed,array<string,mixed>> $rows
-     * @param string[] $fields
+     * @param iterable<array<string,mixed>> $rows
      */
-    private static function streamYaml(Iterator $rows, array $fields): void
+    private static function yamlList(iterable $rows): void
     {
         echo "---\n";
-        while ($rows->valid()) {
-            echo "-\n" . self::yamlMap(self::pick($rows->current(), $fields), '  ');
-            $rows->next();
+        foreach ($rows as $row) {
+            echo "-\n", self::yamlMap($row, '  ');
         }
     }
 
     /**
-     * @param Iterator<mixed,array<string,mixed>> $rows
+     * @param Generator<int,array<string,mixed>> $rows
      * @param string[] $fields
      */
-    private static function streamIds(Iterator $rows, array $fields): void
+    private static function ids(Generator $rows, array $fields): void
     {
-        if (!$fields) {
-            Runner::error('There is no field to print.');
-        }
-        $field = $fields[0];
-        $first = true;
-        while ($rows->valid()) {
-            echo ($first ? '' : ' ') . self::scalar($rows->current()[$field] ?? null);
-            $first = false;
-            $rows->next();
+        $fields || Runner::error('There is no field to print.');
+        foreach ($rows as $index => $row) {
+            echo $index ? ' ' : '', self::scalar($row[$fields[0]]);
         }
         echo "\n";
-    }
-
-    /**
-     * @param Iterator<mixed,array<string,mixed>> $rows
-     */
-    private static function streamCount(Iterator $rows): void
-    {
-        $count = 0;
-        while ($rows->valid()) {
-            $count++;
-            $rows->next();
-        }
-        echo $count, "\n";
     }
 
     /**
      * A box table on a terminal, tab-separated values when piped.
      *
      * @param string[] $fields
-     * @param Iterator<mixed,array<string,mixed>> $rows
+     * @param iterable<array<string,mixed>> $rows Rows with only the fields.
      */
-    private static function streamTable(array $fields, Iterator $rows): void
+    private static function table(array $fields, iterable $rows): void
     {
         if (!stream_isatty(STDOUT)) {
             // One record per line: escape what would split it.
@@ -262,27 +221,24 @@ class Formatter
                 ['\\' => '\\\\', "\t" => '\\t', "\n" => '\\n', "\r" => '\\r']
             );
             echo implode("\t", array_map($escape, $fields)), "\n";
-            while ($rows->valid()) {
-                $picked = self::pick($rows->current(), $fields);
+            foreach ($rows as $row) {
                 $cells = array_map(
                     static fn (mixed $value): string => $escape(self::scalar($value)),
-                    array_values($picked)
+                    array_values($row)
                 );
                 echo implode("\t", $cells), "\n";
-                $rows->next();
             }
             return;
         }
+        // The column widths need every row first.
         $cells = [];
         $widths = array_map('mb_strwidth', $fields);
-        while ($rows->valid()) {
-            $picked = self::pick($rows->current(), $fields);
-            $row = array_map([self::class, 'scalar'], array_values($picked));
+        foreach ($rows as $row) {
+            $row = array_map([self::class, 'scalar'], array_values($row));
             foreach ($row as $column => $cell) {
                 $widths[$column] = max($widths[$column], mb_strwidth($cell));
             }
             $cells[] = $row;
-            $rows->next();
         }
         $dashes = array_map(static fn (int $width): string => str_repeat('-', $width + 2), $widths);
         $rule = '+' . implode('+', $dashes) . "+\n";

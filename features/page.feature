@@ -236,30 +236,52 @@ Feature: Read, edit and manage pages
       Error: Unknown namespace ''.
       """
 
-  Scenario: List pages across multiple batches in order
-    When I run "echo 1 | mw page create Alpha && echo 2 | mw page create Beta && echo 3 | mw page create Gamma && echo 4 | mw page create Delta && echo 5 | mw page create Epsilon"
-    And I run "MW_CLI_TEST_PAGE_BATCH=2 mw page list --namespace=0 --orderby=title --order=asc --field=title"
+  Scenario: List more pages than one batch holds
+    # Pages 1000 to 1500 in the Main and Talk namespaces, without revisions. The command reads
+    # 500 rows per query.
+    Given a file "/tmp/pages.sql" with:
+      """
+      INSERT INTO /*_*/page (page_namespace, page_title, page_is_redirect, page_is_new, page_random, page_touched, page_latest, page_len)
+      SELECT 0, CAST(i AS CHAR), 0, 0, 0.5, '20260101000000', 0, 0
+      FROM (WITH RECURSIVE n(i) AS (SELECT 1000 UNION ALL SELECT i + 1 FROM n WHERE i < 1500) SELECT i FROM n) AS numbers;
+      INSERT INTO /*_*/page (page_namespace, page_title, page_is_redirect, page_is_new, page_random, page_touched, page_latest, page_len)
+      SELECT 1, page_title, 0, 0, 0.5, '20260101000000', 0, 0 FROM /*_*/page WHERE page_namespace = 0 AND page_title LIKE '1%';
+      """
+    When I run "mw maint sql /tmp/pages.sql"
+    # Every page once, in order, across the namespaces.
+    And I run "mw page list --prefix=1 --fields=namespace,title > /tmp/asc && tail -n +2 /tmp/asc | LC_ALL=C sort -cu && wc -l < /tmp/asc"
     Then STDOUT should be:
       """
-      Alpha
-      Beta
-      Delta
-      Epsilon
-      Gamma
-      Main Page
+      1003
       """
-    When I run "MW_CLI_TEST_PAGE_BATCH=2 mw page list --namespace=0 --orderby=title --order=desc --limit=4 --field=title"
+    When I run "mw page list --prefix=1 --order=desc --fields=namespace,title > /tmp/desc && tail -n +2 /tmp/desc | LC_ALL=C sort -rcu && wc -l < /tmp/desc"
     Then STDOUT should be:
       """
-      Main Page
-      Gamma
-      Epsilon
-      Delta
+      1003
       """
-    When I run "mw page list --namespace=0 --limit=3 --format=count"
+    # The pages have the same length, so the ID decides.
+    When I run "mw page list --prefix=1 --orderby=length --fields=length,id > /tmp/length && tail -n +2 /tmp/length | sort -cnu -k2,2 && wc -l < /tmp/length"
     Then STDOUT should be:
       """
-      3
+      1003
+      """
+    When I run "mw page list --prefix=1 --order=desc --limit=600 --fields=namespace,title > /tmp/limit && tail -n +2 /tmp/limit | LC_ALL=C sort -rcu && wc -l < /tmp/limit"
+    Then STDOUT should be:
+      """
+      601
+      """
+    When I run "mw page list --prefix=1 --limit=600 --format=count"
+    Then STDOUT should be:
+      """
+      600
+      """
+
+  Scenario: Count pages with an unknown field
+    When I try "mw page list --format=count --fields=bogus"
+    Then the return code should be 1
+    And STDERR should contain:
+      """
+      Error: Invalid field: bogus.
       """
 
   Scenario: List pages in a category

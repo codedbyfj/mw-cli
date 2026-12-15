@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace MwCli\Tests;
 
+use EmptyIterator;
+use Generator;
 use MwCli\ExitException;
 use MwCli\Formatter;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -38,6 +40,7 @@ class FormatterTest extends TestCase
             ],
             'ids' => [ [ 'format' => 'ids' ], "1 2\n" ],
             'count' => [ [ 'format' => 'count' ], "2\n" ],
+            'count with field' => [ [ 'format' => 'count', 'field' => 'ns' ], "2\n" ],
             'fields' => [
                 [ 'fields' => 'title,ns' ],
                 "title\tns\nMain Page\t0\nFoo, \"bar\"\t4\n",
@@ -61,7 +64,7 @@ class FormatterTest extends TestCase
     public function testItemsAcceptsGenerator(array $assoc, string $expected): void
     {
         $this->expectOutputString($expected);
-        $rows = (static function (): \Generator {
+        $rows = (static function (): Generator {
             yield from self::ROWS;
         })();
         Formatter::items($rows, $assoc, ['id', 'title']);
@@ -85,7 +88,7 @@ class FormatterTest extends TestCase
     public function testEmptyGenerator(array $assoc, string $expected): void
     {
         $this->expectOutputString($expected);
-        Formatter::items(new \EmptyIterator(), $assoc, ['id', 'title']);
+        Formatter::items(new EmptyIterator(), $assoc, ['id', 'title']);
     }
 
     public function testItemTableIsFieldValuePairs(): void

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MwCli\Command;
 
+use Generator;
 use MediaWiki\Category\Category;
 use MediaWiki\Linker\LinksMigration;
 use MediaWiki\MainConfigNames;
@@ -46,6 +47,9 @@ class Page extends Command
         'imagelinks' => ['il_from', 'il_to', NS_FILE],
         'categorylinks' => ['cl_from', 'cl_to', NS_CATEGORY],
     ];
+
+    // Rows per query of `page list`.
+    private const LIST_BATCH = 500;
 
     /**
      * Prints the wikitext of a page.
@@ -280,8 +284,6 @@ class Page extends Command
         }
     }
 
-    private const LIST_BATCH = 500;
-
     /**
      * Lists pages.
      *
@@ -355,7 +357,9 @@ class Page extends Command
         $limit = $this->limit($assocArgs);
         [$columns, $direction] = self::pageOrder($assocArgs);
         $this->filterPages($query, $db, $assocArgs);
-        if (Format::fromOption($assocArgs) === Format::Count && !isset($assocArgs['field'])) {
+        // Counted in the database. With --field or --fields, Formatter checks the field names.
+        $fields = isset($assocArgs['field']) || isset($assocArgs['fields']);
+        if (Format::fromOption($assocArgs) === Format::Count && !$fields) {
             $this->applyLimit($query, $assocArgs);
             Runner::line((string) $query->fetchRowCount());
             return;
@@ -366,10 +370,12 @@ class Page extends Command
     }
 
     /**
-     * Yields page list rows in keyset-paginated batches.
+     * Yields the rows of `page list`, in batches that each continue after the last row of the
+     * one before. Every order ends in a unique column, so no row repeats or goes missing, as
+     * long as no page changes its sort columns while the list runs.
      *
      * @param string[] $columns
-     * @return \Generator<int,array<string,mixed>>
+     * @return Generator<int,array<string,mixed>>
      */
     private function pageRows(
         IReadableDatabase $db,
@@ -377,9 +383,8 @@ class Page extends Command
         array $columns,
         string $direction,
         ?int $limit
-    ): \Generator {
+    ): Generator {
 
-        $batchSize = max(1, (int) (getenv('MW_CLI_TEST_PAGE_BATCH') ?: self::LIST_BATCH));
         $titles = $this->services()->getTitleFactory();
         $after = null;
         $count = 0;
@@ -388,7 +393,7 @@ class Page extends Command
             if ($after) {
                 $batch->andWhere($db->buildComparison($direction === 'ASC' ? '>' : '<', $after));
             }
-            $size = $limit === null ? $batchSize : min($batchSize, $limit - $count);
+            $size = $limit === null ? self::LIST_BATCH : min(self::LIST_BATCH, $limit - $count);
             $result = $batch->limit($size)->fetchResultSet();
             foreach ($result as $row) {
                 /** @var stdClass $row */
