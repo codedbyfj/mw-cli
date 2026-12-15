@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MwCli\Command;
 
+use Generator;
 use MediaWiki\Title\TitleFormatter;
 use MwCli\Command;
 use MwCli\Formatter;
@@ -85,7 +86,7 @@ class Job extends Command
         $types = $this->queues($this->types($args));
         $group = $this->services()->getJobQueueGroup();
         $formatter = $this->services()->getTitleFormatter();
-        $rows = (static function () use ($types, $group, $formatter, $limit): \Generator {
+        $rows = (static function () use ($types, $group, $formatter, $limit): Generator {
             $count = 0;
             foreach ($types as $queueType) {
                 // The queue has no limit of its own, so the iteration stops at it.
