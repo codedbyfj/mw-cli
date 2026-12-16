@@ -1,0 +1,35 @@
+<?php
+
+namespace MediaWiki\Extension\OATHAuth;
+
+use MediaWiki\MediaWikiServices;
+use MediaWiki\User\User;
+
+class OATHAuthServices
+{
+    public static function getInstance(MediaWikiServices $services): self
+    {
+    }
+
+    public function getUserRepository(): OATHUserRepository
+    {
+    }
+}
+
+class OATHUserRepository
+{
+    public function findByUser(User $user): OATHUser
+    {
+    }
+
+    public function removeAll(OATHUser $user, string $clientData, bool $self): void
+    {
+    }
+}
+
+class OATHUser
+{
+    public function isTwoFactorAuthEnabled(): bool
+    {
+    }
+}
