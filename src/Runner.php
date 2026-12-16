@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MwCli;
 
+use MediaWiki\MediaWikiServices;
 use ReflectionClass;
 use ReflectionMethod;
 
@@ -47,6 +48,9 @@ class Runner
                 // A trailing underscore stands in for a reserved word: Namespace_ is `namespace`.
                 $this->commands[self::kebab(rtrim(basename($file, '.php'), '_'))] = $class;
             }
+        }
+        if ($home !== null) {
+            $this->commands += Package::commands("$home/.mw/packages");
         }
 
         // The alias is the first positional token, so global flags may come before it.
@@ -162,8 +166,56 @@ class Runner
 
     public function needsWiki(): bool
     {
+        $name = $this->args[0] ?? 'help';
+        $unknownHelp = $name === 'help'
+            && isset($this->args[1])
+            && !isset($this->commands[$this->args[1]]);
+        if ((!isset($this->commands[$name]) || $unknownHelp) && $this->hasWiki()) {
+            return true;
+        }
         [$class, $method] = $this->resolve($this->args);
         return $class::NEEDS_WIKI && $method !== null && empty($this->assoc['help']);
+    }
+
+    public function isJobRun(): bool
+    {
+        return ($this->args[0] ?? '') === 'job' && ($this->args[1] ?? '') === 'run';
+    }
+
+    public function packagesDir(): string
+    {
+        if ($this->home === null) {
+            self::error('HOME is not set.');
+        }
+        return "$this->home/.mw/packages";
+    }
+
+    /**
+     * Registers commands declared by loaded MediaWiki extensions via the MwCliCommands hook.
+     */
+    public function registerExtensionCommands(): void
+    {
+        /** @var array<mixed> $commands */
+        $commands = [];
+        MediaWikiServices::getInstance()->getHookContainer()->run('MwCliCommands', [&$commands]);
+        foreach ($commands as $name => $class) {
+            if (is_string($name) && is_string($class) && is_subclass_of($class, Command::class)) {
+                $this->commands += [$name => $class];
+            }
+        }
+    }
+
+    private function hasWiki(): bool
+    {
+        if ($this->flag('path') !== null) {
+            return true;
+        }
+        for ($path = $this->cwd; !self::isWiki($path); $path = dirname($path)) {
+            if (dirname($path) === $path) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -268,6 +320,10 @@ class Runner
      */
     public function validate(): void
     {
+        $name = $this->args[0] ?? 'help';
+        if (!isset($this->commands[$name]) && $this->hasWiki()) {
+            return;
+        }
         [$command, $method, $args] = $this->resolve($this->args);
         if ($method === null || !empty($this->assoc['help'])) {
             return;
