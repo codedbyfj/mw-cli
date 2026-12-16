@@ -520,3 +520,57 @@ Feature: Manage user accounts
       """
       Error: The wiki is read-only: Maintenance.
       """
+
+  Scenario: Disable two-factor authentication for a user
+    Given I run "mw user create Alice alice@example.com"
+    And I run "MW_CLI_TEST_OATHAUTH=1 mw maint update --quick"
+    When I try "mw user 2fa disable Alice"
+    Then the return code should be 1
+    And STDERR should contain:
+      """
+      Error: mw user 2fa disable needs the OATHAuth extension.
+      """
+    When I try "MW_CLI_TEST_OATHAUTH=1 MW_CLI_TEST_READ_ONLY=Maintenance mw user 2fa disable Alice"
+    Then the return code should be 1
+    And STDERR should contain:
+      """
+      Error: The wiki is read-only: Maintenance.
+      """
+    When I try "MW_CLI_TEST_OATHAUTH=1 mw user 2fa disable Nobody"
+    Then the return code should be 1
+    And STDERR should contain:
+      """
+      Error: User 'Nobody' doesn't exist.
+      """
+    When I try "MW_CLI_TEST_OATHAUTH=1 mw user 2fa disable Alice"
+    Then the return code should be 1
+    And STDERR should contain:
+      """
+      Error: User 'Alice' doesn't have two-factor authentication enabled.
+      """
+    Given a file "/tmp/enable-2fa.php" with:
+      """
+      $services = MediaWiki\MediaWikiServices::getInstance();
+      $user = $services->getUserFactory()->newFromName( 'Alice' );
+      $oath = MediaWiki\Extension\OATHAuth\OATHAuthServices::getInstance( $services );
+      $repo = $oath->getUserRepository();
+      $module = $oath->getModuleRegistry()->getModuleByKey( 'totp' );
+      $repo->createKey( $repo->findByUser( $user ), $module, MediaWiki\Extension\OATHAuth\Key\TOTPKey::newFromRandom()->jsonSerialize(), 'test' );
+      """
+    When I run "MW_CLI_TEST_OATHAUTH=1 mw maint eval < /tmp/enable-2fa.php"
+    And I run "MW_CLI_TEST_OATHAUTH=1 mw user 2fa disable Alice"
+    Then STDOUT should be:
+      """
+      Success: Disabled two-factor authentication for 'Alice'.
+      """
+    When I try "MW_CLI_TEST_OATHAUTH=1 mw user 2fa disable Alice"
+    Then the return code should be 1
+    And STDERR should contain:
+      """
+      Error: User 'Alice' doesn't have two-factor authentication enabled.
+      """
+    When I run "mw help user 2fa"
+    Then STDOUT should contain:
+      """
+      disable  Disables two-factor authentication for a user through OATHAuth.
+      """

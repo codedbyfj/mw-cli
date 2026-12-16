@@ -83,6 +83,9 @@ if ( !getenv( 'MW_CLI_TEST_NO_USERMERGE' ) ) {
 	wfLoadExtension( 'UserMerge' );
 	$wgUserMergeEnableDelete = !getenv( 'MW_CLI_TEST_NO_USERMERGE_DELETE' );
 }
+if ( getenv( 'MW_CLI_TEST_OATHAUTH' ) ) {
+	wfLoadExtension( 'OATHAuth' );
+}
 PHP
 	if [ "$SMW" = 1 ]; then
 		# Semantic MediaWiki stores no annotations from Parsoid, MediaWiki's default parser since

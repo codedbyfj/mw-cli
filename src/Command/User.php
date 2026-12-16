@@ -8,6 +8,7 @@ use MediaWiki\Auth\AuthManager;
 use MediaWiki\Context\RequestContext;
 use MediaWiki\Deferred\DeferredUpdates;
 use MediaWiki\Deferred\SiteStatsUpdate;
+use MediaWiki\Extension\OATHAuth\OATHAuthServices;
 use MediaWiki\Parser\Sanitizer;
 use MediaWiki\RenameUser\RenameuserSQL;
 use MediaWiki\Session\SessionManager;
@@ -37,11 +38,16 @@ use Wikimedia\Rdbms\SelectQueryBuilder;
  */
 class User extends Command
 {
+    public const GROUPS = [
+        '2fa' => 'Manages two-factor authentication.',
+    ];
+
     public const NAMES = [
         'addGroup' => 'add-group',
         'removeGroup' => 'remove-group',
         'assignGroups' => 'set-group',
         'listRights' => 'list-rights',
+        'twoFaDisable' => '2fa disable',
     ];
 
     private const FIELDS = ['id', 'name', 'email', 'registration', 'groups', 'edits', 'realname'];
@@ -673,6 +679,43 @@ class User extends Command
             Runner::confirm("Remove user '{$user->getName()}' from all groups?", $assocArgs);
         }
         $this->saveGroups($user, $add, $remove, $assocArgs, true);
+    }
+
+    /**
+     * Disables two-factor authentication for a user through OATHAuth.
+     *
+     * Removes all registered two-factor devices for the user and invalidates their active
+     * sessions.
+     *
+     * ## OPTIONS
+     *
+     * <user>
+     * : User name or ID.
+     *
+     * ## EXAMPLES
+     *
+     *     mw user 2fa disable Alice
+     *
+     * @param string[] $args
+     * @param array<string,string|bool> $assocArgs
+     */
+    public function twoFaDisable(array $args, array $assocArgs): void
+    {
+        if (!$this->services()->getExtensionRegistry()->isLoaded('OATHAuth')) {
+            Runner::error('mw user 2fa disable needs the OATHAuth extension.');
+        }
+        $this->failIfReadOnly();
+        $user = $this->existing($args[0]);
+        $repo = OATHAuthServices::getInstance($this->services())->getUserRepository();
+        $oathUser = $repo->findByUser($user);
+        if (!$oathUser->isTwoFactorAuthEnabled()) {
+            Runner::error(
+                "User '{$user->getName()}' doesn't have two-factor authentication enabled."
+            );
+        }
+        $repo->removeAll($oathUser, $this->performer()->getName(), false);
+        $this->sessionManager()->invalidateSessionsForUser($user);
+        Runner::success("Disabled two-factor authentication for '{$user->getName()}'.");
     }
 
     /**

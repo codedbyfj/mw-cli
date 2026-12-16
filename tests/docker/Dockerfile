@@ -41,10 +41,15 @@ RUN if grep -q "MW_VERSION', '1.47.1'" /var/www/html/includes/Defines.php; then 
 ARG MW
 RUN branch=master; if [ -z "$MW_BRANCH" ]; then branch="REL$(echo "$MW" | tr . _)"; fi \
 	&& git clone --depth 1 -b "$branch" https://github.com/wikimedia/mediawiki-extensions-UserMerge.git \
-		/var/www/html/extensions/UserMerge
+		/var/www/html/extensions/UserMerge \
+	&& ([ -d /var/www/html/extensions/OATHAuth ] || git clone --depth 1 -b "$branch" https://github.com/wikimedia/mediawiki-extensions-OATHAuth.git \
+		/var/www/html/extensions/OATHAuth)
 
 RUN if [ "$SMW" = 1 ]; then \
-		COMPOSER=composer.local.json composer require --no-update mediawiki/semantic-media-wiki:~7.4 \
+		COMPOSER=composer.local.json composer require --no-update mediawiki/semantic-media-wiki:~7.4 christian-riesen/base32:^1.4 endroid/qr-code:^5.1 jakobo/hotp-php:^2.0 \
+		&& composer update --no-dev --no-interaction --no-progress; \
+	elif [ ! -d /var/www/html/vendor/jakobo/hotp-php ]; then \
+		COMPOSER=composer.local.json composer require --no-update christian-riesen/base32:^1.4 endroid/qr-code:^5.1 jakobo/hotp-php:^2.0 \
 		&& composer update --no-dev --no-interaction --no-progress; \
 	fi
 

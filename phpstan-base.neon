@@ -14,3 +14,4 @@ parameters:
   scanFiles:
     - tests/phpstan/constants.stub
     - tests/phpstan/ip-utils.stub
+    - tests/phpstan/oathauth.stub
