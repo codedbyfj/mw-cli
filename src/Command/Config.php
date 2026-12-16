@@ -15,6 +15,11 @@ class Config extends Command
 {
     private const GET_FORMATS = ['var_export', 'json'];
     private const PLACEMENTS = ['before', 'after'];
+    private const ASSIGNMENTS = [
+        T_PLUS_EQUAL, T_MINUS_EQUAL, T_MUL_EQUAL, T_DIV_EQUAL, T_CONCAT_EQUAL,
+        T_MOD_EQUAL, T_AND_EQUAL, T_OR_EQUAL, T_XOR_EQUAL, T_SL_EQUAL,
+        T_SR_EQUAL, T_POW_EQUAL, T_COALESCE_EQUAL, T_INC, T_DEC,
+    ];
     private const JSON = JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
         | JSON_PARTIAL_OUTPUT_ON_ERROR;
 
@@ -178,6 +183,11 @@ class Config extends Command
 
     /**
      * Updates or appends $name in a LocalSettings.php file, checking syntax before writing it.
+     *
+     * The syntax check runs on a private temp file. A copy next to the settings file would sit
+     * in the web root with the database password. The checked contents are then written over
+     * the original in place, because rename() would replace its owner, group and symlink, and
+     * the web server might not be able to read the new file.
      */
     public static function updateFile(
         string $file,
@@ -197,20 +207,23 @@ class Config extends Command
         }
         [$updated, $added] = self::rewrite($contents, $name, $expr, $anchor, $placement);
         function_exists('exec') || Runner::error("Can't check syntax: exec() is disabled.");
-        $tmp = tempnam(sys_get_temp_dir(), 'mw');
-        $wrote = $tmp !== false && file_put_contents($tmp, $updated) !== false;
-        $wrote || Runner::error("Can't write '$file'.");
-        $output = [];
-        $code = 0;
-        $cmd = escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg((string) $tmp) . ' 2>&1';
-        exec($cmd, $output, $code);
-        // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- cleanup before failing or writing.
-        @unlink((string) $tmp);
-        if ($code !== 0) {
-            Runner::error(trim(implode("\n", $output)));
-        }
+        $tmpDir = sys_get_temp_dir();
+        $tmp = (string) tempnam($tmpDir, 'mw');
         // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Runner::error() reports it.
-        $saved = @file_put_contents($file, $updated, LOCK_EX) !== false;
+        $wrote = $tmp !== '' && @file_put_contents($tmp, $updated) !== false;
+        $output = [];
+        $code = 1;
+        $cmd = escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($tmp) . ' 2>&1';
+        $wrote && exec($cmd, $output, $code);
+        // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- the copy holds secrets; remove it first.
+        @unlink($tmp);
+        $wrote || Runner::error("Can't write a temporary file in '$tmpDir'.");
+        $code === 0 || Runner::error(trim(implode("\n", $output)));
+        // A write that fails halfway leaves the file cut off, so the original goes back.
+        // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Runner::error() reports it.
+        $saved = @file_put_contents($file, $updated, LOCK_EX) === strlen($updated);
+        // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- best effort; the error follows.
+        $saved || @file_put_contents($file, $contents, LOCK_EX);
         $saved || Runner::error("Can't write '$file'.");
         return $added;
     }
@@ -224,6 +237,16 @@ class Config extends Command
             if (trim($value) === '') {
                 Runner::error('Raw value cannot be empty.');
             }
+            // `php -l` passes an undefined constant such as `yes`, which would then stop every
+            // request and `mw` itself. Running the value to check it would run it in `mw`'s
+            // context, which differs from LocalSettings.php's (__DIR__, extension defaults that
+            // aren't loaded yet at that line), so valid values would fail and broken ones pass.
+            // ponytail: only a bare word is checked; a longer expression is deliberate PHP.
+            // Magic constants such as __DIR__ aren't defined() but are valid.
+            $word = trim($value);
+            if (preg_match('/^(?!__)[A-Za-z_]\w*$/', $word) === 1 && !defined($word)) {
+                Runner::error("Undefined constant '$word'. Leave out --raw for a string.");
+            }
             return $value;
         }
         return var_export($value, true);
@@ -231,6 +254,12 @@ class Config extends Command
 
     /**
      * Replaces the last safe top-level assignment to $name, or appends one.
+     *
+     * The assignment is replaced in place only if canReplace() says the new value will be the
+     * one that applies. Otherwise the new line goes at the end of the code, before a final
+     * `?>`, or next to the line $anchor matches, and only between two top-level statements,
+     * so that it isn't inside a block, closure, comment or HTML. "Top level" counts braces and
+     * alternative syntax (`if: … endif;`).
      *
      * @return array{0:string,1:bool} Updated contents and whether a new line was added.
      */
@@ -250,24 +279,23 @@ class Config extends Command
             $updated = substr($contents, 0, $match[0]) . $statement . $suffix;
             return [$updated . substr($contents, $match[1]), false];
         }
-        if ($anchor !== null) {
-            $updated = self::insertAtAnchor(
-                $contents,
-                $tokens,
-                $name,
-                $statement,
-                $anchor,
-                $placement
+        $insertAt = $anchor === null
+            ? self::endOfCode($tokens)
+            : self::anchorOffset($contents, $anchor, $placement);
+        $tokenIndex = self::statementBoundaryAt($tokens, $insertAt);
+        if ($tokenIndex === null) {
+            Runner::error(
+                $anchor === null
+                    ? 'The end of the file is not at a top-level statement boundary. Use --anchor.'
+                    : "Anchor '$anchor' is not at a top-level statement boundary."
             );
-            return [$updated, true];
         }
-        $close = self::findCloseTag($tokens);
-        if ($close !== null) {
-            $updated = substr($contents, 0, $close) . "$statement\n" . substr($contents, $close);
-            return [$updated, true];
+        if (self::hasWriteAfter($tokens, $tokenIndex, $name)) {
+            Runner::error("Setting '$name' is written later in the file.");
         }
-        $prefix = $contents === '' || str_ends_with($contents, "\n") ? $contents : "$contents\n";
-        return ["$prefix$statement\n", true];
+        $before = substr($contents, 0, $insertAt);
+        $prefix = $before === '' || str_ends_with($before, "\n") ? '' : "\n";
+        return ["$before$prefix$statement\n" . substr($contents, $insertAt), true];
     }
 
     /**
@@ -312,29 +340,31 @@ class Config extends Command
     }
 
     /**
+     * Whether replacing the assignment keeps the new value in effect: the statement before it
+     * has ended (so it isn't the body of an `if` without braces), it assigns nothing else, and
+     * no later line writes $name. Reads don't count, e.g. `$wgResourceBasePath = $wgScriptPath;`
+     * in the installer's LocalSettings.php.
+     *
      * @param array<int,array{0:int,1:string,2:int}|string> $tokens
      */
     private static function canReplace(array $tokens, int $startToken, int $endToken, string $name): bool
     {
-        $prev = self::nonTrivia($tokens, $startToken - 1, -1);
-        if ($prev !== ';' && $prev !== '}' && (!is_array($prev) || $prev[0] !== T_OPEN_TAG)) {
+        if (!self::isBoundaryToken(self::nonTrivia($tokens, $startToken - 1, -1))) {
             return false;
         }
-        return !self::hasWriteAfter($tokens, $endToken + 1, $name);
+        // A chained `$wgA = $wgB = 1;` would lose the assignment to $wgB.
+        $assignments = 0;
+        for ($i = $startToken; $i <= $endToken; $i++) {
+            $assignments += self::isAssignment($tokens[$i]) ? 1 : 0;
+        }
+        return $assignments === 1 && !self::hasWriteAfter($tokens, $endToken + 1, $name);
     }
 
     /**
-     * @param array<int,array{0:int,1:string,2:int}|string> $tokens
+     * Byte offset before or after the one line that contains $anchor.
      */
-    private static function insertAtAnchor(
-        string $contents,
-        array $tokens,
-        string $name,
-        string $statement,
-        string $anchor,
-        string $placement
-    ): string {
-
+    private static function anchorOffset(string $contents, string $anchor, string $placement): int
+    {
         $lines = preg_split('/(?<=\n)/', $contents) ?: [];
         $matched = [];
         $offset = 0;
@@ -350,17 +380,7 @@ class Config extends Command
         if (count($matched) > 1) {
             Runner::error("Anchor '$anchor' matched multiple lines.");
         }
-        $insertAt = $placement === 'before' ? $matched[0][0] : $matched[0][1];
-        $tokenIndex = self::statementBoundaryAt($tokens, $insertAt);
-        if ($tokenIndex === null) {
-            Runner::error("Anchor '$anchor' is not at a top-level statement boundary.");
-        }
-        if (self::hasWriteAfter($tokens, $tokenIndex, $name)) {
-            Runner::error("Setting '$name' is written later in the file.");
-        }
-        $before = substr($contents, 0, $insertAt);
-        $prefix = $before === '' || str_ends_with($before, "\n") ? '' : "\n";
-        return "$before$prefix$statement\n" . substr($contents, $insertAt);
+        return $placement === 'before' ? $matched[0][0] : $matched[0][1];
     }
 
     /**
@@ -421,11 +441,6 @@ class Config extends Command
      */
     private static function hasWriteAfter(array $tokens, int $fromIndex, string $name): bool
     {
-        $assign = [
-            T_PLUS_EQUAL, T_MINUS_EQUAL, T_MUL_EQUAL, T_DIV_EQUAL, T_CONCAT_EQUAL,
-            T_MOD_EQUAL, T_AND_EQUAL, T_OR_EQUAL, T_XOR_EQUAL, T_SL_EQUAL,
-            T_SR_EQUAL, T_POW_EQUAL, T_COALESCE_EQUAL, T_INC, T_DEC,
-        ];
         $count = count($tokens);
         for ($i = $fromIndex; $i < $count; $i++) {
             $token = $tokens[$i];
@@ -437,11 +452,19 @@ class Config extends Command
                 return true;
             }
             $next = self::tokenAfterSubscripts($tokens, $i + 1);
-            if ($next === '=' || (is_array($next) && in_array($next[0], $assign, true))) {
+            if ($next !== null && self::isAssignment($next)) {
                 return true;
             }
         }
         return false;
+    }
+
+    /**
+     * @param array{0:int,1:string,2:int}|string $token
+     */
+    private static function isAssignment(array|string $token): bool
+    {
+        return $token === '=' || (is_array($token) && in_array($token[0], self::ASSIGNMENTS, true));
     }
 
     /**
@@ -454,7 +477,7 @@ class Config extends Command
         $brackets = 0;
         for ($i = $index; $i < $count; $i++) {
             $token = $tokens[$i];
-            if (is_array($token) && in_array($token[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)) {
+            if (self::isTrivia($token)) {
                 continue;
             }
             if ($token === '[') {
@@ -546,31 +569,33 @@ class Config extends Command
     private static function nonTrivia(array $tokens, int $index, int $step = 1): array|string|null
     {
         for ($i = $index; isset($tokens[$i]); $i += $step) {
-            $token = $tokens[$i];
-            if (!is_array($token) || !in_array($token[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)) {
-                return $token;
+            if (!self::isTrivia($tokens[$i])) {
+                return $tokens[$i];
             }
         }
         return null;
     }
 
     /**
-     * Byte offset of a trailing `?>` close tag, if present.
+     * Byte offset where the PHP code ends: before a final `?>` with only HTML after it, or
+     * the end of the file.
      *
      * @param array<int,array{0:int,1:string,2:int}|string> $tokens
      */
-    private static function findCloseTag(array $tokens): ?int
+    private static function endOfCode(array $tokens): int
     {
         $offset = 0;
         $close = null;
         foreach ($tokens as $token) {
-            $text = is_array($token) ? $token[1] : $token;
-            if (is_array($token) && $token[0] === T_CLOSE_TAG) {
-                $close = $offset;
-            }
-            $offset += strlen($text);
+            $type = is_array($token) ? $token[0] : null;
+            $close = match ($type) {
+                T_CLOSE_TAG => $offset,
+                T_OPEN_TAG => null,
+                default => $close,
+            };
+            $offset += strlen(is_array($token) ? $token[1] : $token);
         }
-        return $close;
+        return $close ?? $offset;
     }
 
     /**

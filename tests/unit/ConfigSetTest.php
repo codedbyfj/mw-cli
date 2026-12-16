@@ -94,10 +94,45 @@ class ConfigSetTest extends TestCase
             ["<?php\n\$wgEnableUploads = true;\n?>\n", true],
             Config::rewrite("<?php\n?>\n", 'wgEnableUploads', 'true')
         );
+        $reopened = "<?php\n\$a = 1;\n?>\n<p>x</p>\n<?php\n\$b = 2;\n";
         $this->assertSame(
-            ["<?php\n\$wgSitename\n\$wgSitename = 'New';\n", true],
-            Config::rewrite("<?php\n\$wgSitename", 'wgSitename', "'New'")
+            ["$reopened\$wgEnableUploads = true;\n", true],
+            Config::rewrite($reopened, 'wgEnableUploads', 'true')
         );
+        $this->assertSame(
+            ["<?php\nif (\$x) { ?>\n<p>x</p>\n<?php }\n\$wgEnableUploads = true;\n", true],
+            Config::rewrite("<?php\nif (\$x) { ?>\n<p>x</p>\n<?php }\n", 'wgEnableUploads', 'true')
+        );
+        foreach (["<?php\n\$wgSitename", "<?php\n\$wgSitename = 'W' ?>\n"] as $input) {
+            try {
+                Config::rewrite($input, 'wgEnableUploads', 'true');
+                $this->fail('Expected ExitException');
+            } catch (ExitException $exception) {
+                $this->assertSame(
+                    'The end of the file is not at a top-level statement boundary. Use --anchor.',
+                    $exception->getMessage()
+                );
+            }
+        }
+    }
+
+    public function testRewriteAppendsInsteadOfDroppingChainedAssignment(): void
+    {
+        $input = "<?php\n\$wgA = \$wgB = 1;\n";
+        $this->assertSame(
+            ["$input\$wgA = 2;\n", true],
+            Config::rewrite($input, 'wgA', '2')
+        );
+    }
+
+    public function testFormatValueRejectsUndefinedConstant(): void
+    {
+        $this->assertSame(' TRUE ', Config::formatValue(' TRUE ', true));
+        $this->assertSame('PHP_INT_MAX', Config::formatValue('PHP_INT_MAX', true));
+        $this->assertSame('__DIR__', Config::formatValue('__DIR__', true));
+        $this->expectException(ExitException::class);
+        $this->expectExceptionMessage("Undefined constant 'yes'. Leave out --raw for a string.");
+        Config::formatValue(' yes', true);
     }
 
     public function testRewriteAnchorPlacesBeforeAndAfterAndIgnoresReads(): void

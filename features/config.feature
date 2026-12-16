@@ -174,3 +174,14 @@ Feature: Show the configuration
       """
       Error:
       """
+    When I try "mw config set EnableUploads yes --raw"
+    Then the return code should be 1
+    And STDERR should contain:
+      """
+      Error: Undefined constant 'yes'. Leave out --raw for a string.
+      """
+    When I run "mw config get EnableUploads"
+    Then STDOUT should be:
+      """
+      true
+      """
