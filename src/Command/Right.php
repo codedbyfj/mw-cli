@@ -10,6 +10,8 @@ use MwCli\Groups;
 
 /**
  * Lists the rights of user groups.
+ *
+ * Users get rights only from groups, so no command grants a single right.
  */
 class Right extends Command
 {

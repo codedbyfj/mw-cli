@@ -14,6 +14,8 @@ Feature: List, count and run the jobs in the job queue
       $group->push($jobs->newJob('null', []));
       $group->push($jobs->newJob('deleteLinks', ['namespace' => 0, 'title' => 'Main_Page', 'pageId' => $page->getId()]));
       """
+    # On SQLite, MediaWiki's installer keeps the job queue in a database file of its own, which
+    # `mw maint sql` doesn't see, so the jobs are queued through PHP.
     When I run "mw maint eval < /tmp/jobs.php"
 
   Scenario: Queued jobs are listed and counted

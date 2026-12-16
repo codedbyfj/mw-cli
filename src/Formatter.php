@@ -16,7 +16,8 @@ class Formatter
     private const JSON = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR;
 
     /**
-     * A list of records.
+     * A list of records. Piped output is written row by row, so a list command can pass a
+     * generator and doesn't need to hold every row in memory.
      *
      * @param array<array<string,mixed>>|Iterator<mixed,array<string,mixed>> $rows
      * @param array<string,string|bool> $assoc
@@ -207,7 +208,7 @@ class Formatter
     }
 
     /**
-     * A box table on a terminal, tab-separated values when piped.
+     * A box table on a terminal, tab-separated values when piped, which is what the tests see.
      *
      * @param string[] $fields
      * @param iterable<array<string,mixed>> $rows Rows with only the fields.

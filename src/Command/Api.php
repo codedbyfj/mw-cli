@@ -81,10 +81,13 @@ class Api extends Command
             // As from a form; the API warns about a POST request without it.
             $request->setHeader('Content-Type', 'application/x-www-form-urlencoded');
             $context->setRequest($request);
-            // Not internal, so the API prints its response and errors as for a web request.
+            // Not internal, so the API catches its errors and prints them and its response as for
+            // a web request. Writes are enabled only for a POST, so the API refuses a write from a
+            // module whose isWriteMode() check below missed it.
             return new ApiMain($context, $posted, false);
         };
         // Without --user, anonymous as in a web request; performer() would create its system user.
+        // The other write commands don't check the user's rights; here the API does.
         $user = $this->cli->flag('user');
         $user === null || $context->setUser($this->performer());
         $api = $main(false);
@@ -152,6 +155,8 @@ class Api extends Command
             array_filter($assocArgs, static fn (string|bool $value): bool => $value !== false)
         );
         // The API keeps one value per parameter; it takes several values joined with |.
+        // $assocArgs keeps only the last value of an option given twice, so repeats are found
+        // in the raw arguments.
         $options = preg_grep('/^--./', $this->cli->rawArgs()) ?: [];
         // As in Runner::parseArgv(), only --no-x without a value is x.
         $names = preg_replace('/^--(?:no-(?=[^=]*$))?([^=]+).*/s', '$1', $options) ?? [];

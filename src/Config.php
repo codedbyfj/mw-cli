@@ -6,6 +6,8 @@ namespace MwCli;
 
 /**
  * Reads ~/.mw/config.ini and the nearest mw.ini, and merges them with an alias and CLI flags.
+ * The nearest mw.ini, searched upward from the cwd, wins over ~/.mw/config.ini. An alias is an
+ * INI section named after it, such as [@prod].
  *
  * INI instead of YAML because config is read before MediaWiki (and its YAML parser) loads.
  */

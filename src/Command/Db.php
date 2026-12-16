@@ -21,7 +21,8 @@ use Wikimedia\Rdbms\IResultWrapper;
 class Db extends Command
 {
     /**
-     * The size of each table, as name, data and index, by database type.
+     * The size of each table, as name, data and index, by database type. One SQL query per type,
+     * so every type runs the same PHP and the SQLite tests cover it.
      */
     private const SIZES = [
         // The same tables as listTables(): no views, no SQLite internals.
@@ -35,7 +36,10 @@ class Db extends Command
             . " WHERE m.tbl_name NOT LIKE 'sqlite\\_%' ESCAPE '\\' GROUP BY m.tbl_name",
     ];
 
-    /** Statements that return rows. */
+    /**
+     * Statements that return rows. sourceStream() returns an empty result for writes too, so the
+     * first word of the statement tells reads from writes.
+     */
     private const READS = '/^[\s(]*(SELECT|SHOW|EXPLAIN)\b/i';
 
     /** Statements that change rows, so they have a count of changed rows. */
@@ -208,7 +212,8 @@ class Db extends Command
     public function status(array $args, array $assocArgs): void
     {
         $db = $this->connection();
-        // None of these connect; the connection's getServer() would. Server 0 is the primary.
+        // None of these connect; the connection's getServer() would. So they are reported even
+        // when the database is down. Server 0 is the primary.
         $row = [
             'type' => $db->getType(),
             'server' => $this->services()->getDBLoadBalancerFactory()->getMainLB()

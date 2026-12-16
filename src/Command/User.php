@@ -574,6 +574,8 @@ class User extends Command
         $result = $renamer->{version_compare(MW_VERSION, '1.44', '<') ? 'rename' : 'renameUser'}();
         $renamed = is_bool($result) ? $result : $result->isOK();
         $renamed || Runner::error("Renaming user '$old' failed.");
+        // RenameuserSQL only renames the account. 1.43 has no RenameUserFactory, so the user
+        // pages are moved here.
         $titles = $this->services()->getTitleFactory();
         $oldPage = $titles->makeTitle(NS_USER, $old);
         $newPage = $titles->makeTitle(NS_USER, $new);
