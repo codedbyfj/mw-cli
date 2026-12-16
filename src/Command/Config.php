@@ -184,10 +184,10 @@ class Config extends Command
     /**
      * Updates or appends $name in a LocalSettings.php file, checking syntax before writing it.
      *
-     * The syntax check runs on a private temp file, not on a copy next to the settings file,
-     * which would sit in the web root with the database password. The checked contents are
-     * then written over the original in place: rename() would replace its owner, group and
-     * symlink, and the web server might not be able to read the new file.
+     * The syntax check runs on a private temp file. A copy next to the settings file would sit
+     * in the web root with the database password. The checked contents are then written over
+     * the original in place, because rename() would replace its owner, group and symlink, and
+     * the web server might not be able to read the new file.
      */
     public static function updateFile(
         string $file,
@@ -238,8 +238,8 @@ class Config extends Command
                 Runner::error('Raw value cannot be empty.');
             }
             // `php -l` passes an undefined constant such as `yes`, which would then stop every
-            // request and `mw` itself. The value isn't run to find out: in `mw` it would run in
-            // another context than in LocalSettings.php (__DIR__, extension defaults that
+            // request and `mw` itself. Running the value to check it would run it in `mw`'s
+            // context, which differs from LocalSettings.php's (__DIR__, extension defaults that
             // aren't loaded yet at that line), so valid values would fail and broken ones pass.
             // ponytail: only a bare word is checked; a longer expression is deliberate PHP.
             // Magic constants such as __DIR__ aren't defined() but are valid.
