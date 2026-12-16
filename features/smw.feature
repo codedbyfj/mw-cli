@@ -57,6 +57,7 @@ Feature: Show Semantic MediaWiki's data
       """
       [[Floors::1]]
       """
+    # Saved with a copy of LocalSettings.php without SMW, so only the rebuild stores the annotations.
     When I run "sed '/SemanticMediaWiki/d' LocalSettings.php > /tmp/NoSmw.php && MW_CONFIG_FILE=/tmp/NoSmw.php mw maint importTextFiles /tmp/pages/Town_Hall /tmp/pages/Library /tmp/pages/Museum"
     And I run "mw ask '[[Floors::+]]' --format=count"
     Then STDOUT should be:

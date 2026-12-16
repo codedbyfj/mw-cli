@@ -37,6 +37,8 @@ class Cache extends Command
      */
     public function flush(array $args, array $assocArgs): void
     {
+        // Caches are made out of date, never deleted: the database store also holds the main
+        // stash (edits in progress, chunked uploads) and often the sessions.
         $config = $this->services()->getMainConfig();
         $file = MW_CONFIG_FILE;
         $epoch = (bool) $config->get(MainConfigNames::InvalidateCacheOnLocalSettingsChange);
@@ -57,6 +59,7 @@ class Cache extends Command
         $main = $types[0] === CACHE_ANYTHING ? (reset($set) ?: CACHE_DB) : $types[0];
         $class = $config->get(MainConfigNames::ObjectCaches)[$main]['class'] ?? '';
         $apcu = $main === CACHE_ACCEL || is_a($class, APCUBagOStuff::class, true);
+        // clear() makes the message texts out of date through check keys in the main cache.
         $apcu || $this->services()->getMessageCache()->clear();
 
         $off = '$wgInvalidateCacheOnLocalSettingsChange is off, so the parser cache stays.';

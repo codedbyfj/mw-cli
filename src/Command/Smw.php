@@ -60,6 +60,8 @@ class Smw extends Command
         $options = new RequestOptions();
         $limit = $this->limit($assocArgs);
         $limit === null || $options->setLimit($limit);
+        // Always current: SMW 7.4 writes this list to its cache but never reads it back, because
+        // its settings don't resolve $smwgCacheUsage['special.properties'].
         $lookup = ServicesFactory::getInstance()->getStore()->getPropertiesSpecial($options);
         $types = DataTypeRegistry::getInstance();
         $rows = [];
@@ -109,6 +111,8 @@ class Smw extends Command
     public function rebuild(array $args, array $assocArgs): void
     {
         $this->needsSmw('mw smw rebuild');
+        // rebuildData.php runs in a PHP process of its own. This command loads MediaWiki anyway,
+        // to check the setup, the pages and the query before it starts the script.
         // Until update.php has set up its tables, and while it runs, rebuildData.php does nothing
         // and exits with 0.
         $update = "Semantic MediaWiki's setup is out of date: run 'mw core update-db' first, "

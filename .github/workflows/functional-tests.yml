@@ -27,6 +27,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # With SMW, every scenario runs, so this job uploads the Behat coverage.
           - { mw: '1.43', db: sqlite, smw: true, coverage: true }
           - { mw: '1.43', db: sqlite, smw: false, coverage: false }
           - { mw: '1.43', db: mariadb, smw: false, coverage: false }

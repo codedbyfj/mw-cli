@@ -115,6 +115,8 @@ class Runner
 
     /**
      * The ssh command line that runs this invocation on the remote host, or null for a local run.
+     * It passes on the command line without --ssh and the alias. bin/mw runs it and exits with
+     * the remote exit code.
      *
      * @param bool|null $tty Whether stdin and stdout are terminals; detected when null.
      */
@@ -473,6 +475,9 @@ class Runner
         return $exception->getCode();
     }
 
+    /**
+     * A line of output. Unlike progress(), success() and warning(), --quiet doesn't silence it.
+     */
     public static function line(string $message): void
     {
         echo $message, "\n";
@@ -510,6 +515,11 @@ class Runner
         }
     }
 
+    /**
+     * Ends the command with exit code 1; the message goes to stderr. A command never calls exit,
+     * which would skip MediaWiki's commit. MediaWiki commits after this too, so a command checks
+     * everything before its first write.
+     */
     public static function error(string $message): never
     {
         throw new ExitException($message, 1);

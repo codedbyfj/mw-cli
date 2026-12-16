@@ -306,6 +306,9 @@ class Media extends Command
             return $copy;
         }
         $upload = new FileUpload($copy->getPath(), $name, $url ? 'url' : null);
+        // The UploadVerifyUpload hook isn't part of these checks: as in MediaWiki, it only runs
+        // during the upload. Running it twice would let extensions such as AbuseFilter log every
+        // file twice, so a refusal there stops only that file.
         $verification = $upload->verifyUpload();
         if ($verification['status'] !== UploadBase::OK) {
             return $this->verificationText($verification, $name);

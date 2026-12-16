@@ -18,6 +18,7 @@ if [ ! -f LocalSettings.php ]; then
 	cat >> LocalSettings.php <<'PHP'
 // Deprecation and other development warnings show up in the output, so scenarios catch them.
 $wgDevelopmentWarnings = true;
+// An extension that refuses adding a user to the group MW_CLI_TEST_REFUSE_GROUP names.
 $wgHooks['UserAddGroup'][] = static fn ( $user, &$group ) => getenv( 'MW_CLI_TEST_REFUSE_GROUP' ) !== $group;
 // A temporary directory that may not exist, so MediaWiki can't create temporary files.
 if ( getenv( 'MW_CLI_TEST_TMP_DIRECTORY' ) ) {
@@ -27,6 +28,8 @@ if ( getenv( 'MW_CLI_TEST_TMP_DIRECTORY' ) ) {
 if ( getenv( 'MW_CLI_TEST_MAX_UPLOAD' ) ) {
 	$wgMaxUploadSize = (int) getenv( 'MW_CLI_TEST_MAX_UPLOAD' );
 }
+// An extension that refuses every upload in the UploadVerifyUpload hook, which only runs during
+// the upload itself.
 $wgHooks['UploadVerifyUpload'][] = static function ( $upload, $user, $props, $comment, $text, &$error ) {
 	if ( getenv( 'MW_CLI_TEST_REFUSE_UPLOAD' ) ) {
 		$error = 'badaccess-group0';
@@ -48,6 +51,7 @@ $wgHooks['UploadComplete'][] = static function ( $upload ) {
 		$file->upload( $path, 'Meanwhile', '', 0, false, false, $user );
 	}
 };
+// Interwiki prefixes from $wgInterwikiCache instead of the interwiki table.
 if ( getenv( 'MW_CLI_TEST_INTERWIKI_CACHE' ) ) {
 	$wgInterwikiCache = [
 		'__list:__global' => 'zz aa',
@@ -55,14 +59,16 @@ if ( getenv( 'MW_CLI_TEST_INTERWIKI_CACHE' ) ) {
 		'__global:aa' => '1 https://aa.example.org/$1',
 	];
 }
-// Another main cache than APCu, e.g. 1 for CACHE_DB, -1 for CACHE_ANYTHING or 'apcu'.
+// The main cache is APCu. This sets another, e.g. 1 for CACHE_DB, -1 for CACHE_ANYTHING or 'apcu'.
 $mainCache = (string)getenv( 'MW_CLI_TEST_MAIN_CACHE' );
 if ( $mainCache !== '' ) {
 	$wgMainCacheType = is_numeric( $mainCache ) ? (int)$mainCache : $mainCache;
 }
+// Turns off $wgInvalidateCacheOnLocalSettingsChange, which `mw cache flush` relies on.
 if ( getenv( 'MW_CLI_TEST_NO_CACHE_EPOCH' ) ) {
 	$wgInvalidateCacheOnLocalSettingsChange = false;
 }
+// A read-only wiki; the value is the reason $wgReadOnly gives.
 if ( getenv( 'MW_CLI_TEST_READ_ONLY' ) ) {
 	$wgReadOnly = getenv( 'MW_CLI_TEST_READ_ONLY' );
 }
@@ -71,6 +77,8 @@ if ( getenv( 'MW_CLI_TEST_DB_DOWN' ) ) {
 	$wgSQLiteDataDir = '/nonexistent';
 	$wgDBserver = 'nonexistent.invalid';
 }
+// UserMerge is loaded unless a scenario turns it off, or only its deletion, for `mw user delete
+// --reassign`.
 if ( !getenv( 'MW_CLI_TEST_NO_USERMERGE' ) ) {
 	wfLoadExtension( 'UserMerge' );
 	$wgUserMergeEnableDelete = !getenv( 'MW_CLI_TEST_NO_USERMERGE_DELETE' );

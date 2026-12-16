@@ -8,7 +8,9 @@ namespace MwCli;
  * Reads the docblock of a command method: summary, "## OPTIONS" tokens (`<arg>`,
  * `[<arg>...]`, `--key=<value>`, `[--flag]`, `[--no-flag]`, `[--<field>=<value>]`) and the
  * text for help.
- * Lines from the first @-tag on (e.g. @param) are left out.
+ * Lines from the first @-tag on (e.g. @param) are left out; the @param lines are for PHPStan.
+ * `mw help` prints the text, and Runner::validate() checks the arguments and options against
+ * the tokens before MediaWiki loads.
  *
  * @phpstan-type SynopsisData array{
  *     summary: string,
