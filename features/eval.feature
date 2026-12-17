@@ -56,3 +56,26 @@ Feature: Run PHP code and an interactive shell with MediaWiki loaded
       """
       17
       """
+
+  Scenario: The shell gets the terminal
+    Given a file "/tmp/tty.sh" with:
+      """
+      echo 'var_dump(posix_isatty(STDOUT));' | mw shell
+      """
+    When I run "script -qec 'sh /tmp/tty.sh' /dev/null"
+    Then STDOUT should contain:
+      """
+      bool(true)
+      """
+
+  Scenario: The shell uses PsySH when the wiki has it
+    Given a file "/var/www/html/vendor/psy/psysh/composer.json" with:
+      """
+      {}
+      """
+    When I try "mw shell"
+    Then the return code should be 1
+    And STDERR should contain:
+      """
+      PsySH not found.
+      """

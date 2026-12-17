@@ -37,6 +37,6 @@ class Shell extends Command
     {
         $hasPsysh = empty($assocArgs['basic'])
             && is_dir($this->cli->wikiPath() . '/vendor/psy/psysh');
-        $this->maintenance([$hasPsysh ? 'shell' : 'eval']);
+        $this->maintenance([$hasPsysh ? 'shell' : 'eval'], true);
     }
 }

@@ -6,6 +6,8 @@ set -e
 find /var/www/html/images -mindepth 1 -maxdepth 1 ! -name .htaccess ! -name README -exec rm -rf {} +
 # Scripts a scenario serves through the test wiki's web server, e.g. redirects for URL imports.
 rm -rf /var/www/html/scenario
+# A stand-in for PsySH, which the test wiki lacks (it's installed without dev packages).
+rm -rf /var/www/html/vendor/psy
 [ -f /var/www/LocalSettings.php.snapshot ] || cp -a /var/www/html/LocalSettings.php /var/www/LocalSettings.php.snapshot
 cp -a /var/www/LocalSettings.php.snapshot /var/www/html/LocalSettings.php
 if [ "$DB" = mariadb ]; then
