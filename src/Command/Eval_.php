@@ -19,7 +19,7 @@ class Eval_ extends Command
      * Executes arbitrary PHP code with MediaWiki loaded.
      *
      * Code runs inside a method, so global variables such as `$wgSitename` need `global
-     * $wgSitename;`. Writes made before an exception are still committed.
+     * $wgSitename;`. Writes made before an exception are kept.
      *
      * ## OPTIONS
      *
@@ -39,7 +39,7 @@ class Eval_ extends Command
     {
         $code = $args[0] === '-' ? (string) file_get_contents('php://stdin') : $args[0];
         $code = preg_replace(
-            '/^(?:#![^\r\n]*\r?\n)?\s*<\?(?:php(?=\s|$))?\r?\n?/i',
+            '/^(?:#![^\r\n]*\r?\n)?\s*<\?php(?=\s|$)\r?\n?/i',
             '',
             $code
         ) ?? $code;
@@ -49,6 +49,9 @@ class Eval_ extends Command
         } catch (ExitException $exception) {
             throw $exception;
         } catch (Throwable $exception) {
+            // On the command line MediaWiki commits each write right away, so a rollback here
+            // couldn't undo them; it would only drop the deferred updates (link tables, search
+            // index) of edits that are already saved. Ending normally keeps both in step.
             $message = $exception->getMessage();
             Runner::error($message !== '' ? $message : $exception::class);
         }

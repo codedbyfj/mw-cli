@@ -242,8 +242,9 @@ abstract class Command
      * under --quiet. If the script fails, the command ends with the script's exit code.
      *
      * @param string[] $args The script name and its arguments.
+     * @param bool $interactive Whether the script is a prompt the user types into.
      */
-    protected function maintenance(array $args): void
+    protected function maintenance(array $args, bool $interactive = false): void
     {
         $path = $this->cli->wikiPath();
         // MediaWiki prefers MW_INSTALL_PATH to the script's location, so one set for another
@@ -252,8 +253,22 @@ abstract class Command
         // Right after the script name, so it can't end up after a `--`.
         $quiet = Runner::quiet() ? ['--quiet'] : [];
         array_splice($args, 1, 0, $quiet);
-        $cmd = array_map('escapeshellarg', [PHP_BINARY, "$path/maintenance/run.php", ...$args]);
-        passthru(implode(' ', $cmd), $code);
+        // The script gets mw's own stdin, stdout and stderr instead of pipes, so an interactive
+        // one such as the shell sees the terminal. Ctrl-C reaches it too; there it cancels the
+        // line, so mw ignores Ctrl-C meanwhile instead of exiting and leaving the script behind
+        // at the shell prompt. Other scripts end on Ctrl-C, and mw with them.
+        $trap = $interactive && function_exists('pcntl_signal');
+        $previous = $trap ? pcntl_signal_get_handler(SIGINT) : 0;
+        if ($trap) {
+            pcntl_signal(SIGINT, static fn () => null);
+        }
+        $cmd = [PHP_BINARY, "$path/maintenance/run.php", ...array_values($args)];
+        $pipes = [];
+        $process = proc_open($cmd, [STDIN, STDOUT, STDERR], $pipes);
+        $code = $process === false ? 1 : proc_close($process);
+        if ($trap) {
+            pcntl_signal(SIGINT, $previous);
+        }
         if ($code !== 0) {
             throw new ExitException('', $code);
         }
