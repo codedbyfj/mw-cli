@@ -96,7 +96,7 @@ Commands look and behave alike, so a new command follows the existing ones:
 
 ## Workflow
 
-- Use a strong model: Claude Opus 5.5 or stronger, or GPT-6 or stronger, or a comparable strong model. If your agent can start subagents with a stronger model, use it for the implementation and the reviews.
+- Use a strong model: Claude Opus 5.5, GPT-6.2 Sol or Gemini 4 Neon, a stronger model from the same provider, or a comparable model from another one. Faster models such as Claude Sonnet or Gemini 4 Hydrogen miss the edge cases the reviews below look for. Name the model in the PR description. If your agent can start subagents with a stronger model, use it for the implementation and the reviews.
 - Keep the project generic. Don't name a specific wiki, organization, host, domain, server path or account anywhere: code, tests, fixtures, docs, commit messages, PR descriptions or comments. That also holds after testing against a real site. Use placeholders such as `wiki.example.org` or `/var/www/w` instead.
 - Commit messages follow Conventional Commits (`feat(page): add move subcommand`). Keep the body empty. The explanation goes in the PR description.
 - The tool is called MW-CLI; `mw` is only its command.
