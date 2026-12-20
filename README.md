@@ -15,6 +15,7 @@ The [command reference](https://tyrann0us.github.io/mw-cli/commands.html) lists 
 
 * PHP 8.1 or later on the host that runs MediaWiki.
 * MediaWiki 1.43 or later.
+* Composer on the host, only for `mw package install` and `mw package uninstall`.
 * The AbuseFilter extension, only for `mw abusefilter`.
 * Semantic MediaWiki 7 or later, only for `mw ask` and `mw smw`.
 * The UserMerge extension, only for `mw user delete --reassign`.
@@ -81,6 +82,34 @@ $ mw @prod site info
 ```
 
 With `ssh`, MW-CLI runs the command on that host through the `mw` installed there. `--ssh=[<user>@]<host>[:<port>][<path>]` does the same without an alias.
+
+## Extending MW-CLI
+
+Third-party Composer packages add commands through `extra.mw-cli.commands` in `composer.json`, mapping each command name to a subclass of `MwCli\Command`:
+
+```json
+{
+  "name": "vendor/mw-cli-hello",
+  "autoload": { "psr-4": { "Vendor\\MwCli\\": "src/" } },
+  "extra": {
+    "mw-cli": {
+      "commands": { "hello": "Vendor\\MwCli\\Hello" }
+    }
+  }
+}
+```
+
+Install, list and remove packages with `mw package install <package>`, `mw package list` and `mw package uninstall <package>` (stored under `~/.mw/packages/`).
+
+MediaWiki extensions add commands with the `MwCliCommands` hook in `extension.json`:
+
+```json
+"Hooks": {
+  "MwCliCommands": "MediaWiki\\Extension\\MyExt\\MyCommand::onMwCliCommands"
+}
+```
+
+The handler receives `array &$commands` and sets `$commands['my-cmd'] = self::class;`.
 
 ## Roadmap
 

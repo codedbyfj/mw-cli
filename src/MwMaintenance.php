@@ -46,7 +46,7 @@ class MwMaintenance extends Maintenance
      */
     public function finalSetup(SettingsBuilder $settingsBuilder): void
     {
-        if (self::$cli->commandWords() === ['job', 'run']) {
+        if (self::$cli->isJobRun()) {
             define('MEDIAWIKI_JOB_RUNNER', true);
         }
         parent::finalSetup($settingsBuilder);
@@ -55,6 +55,7 @@ class MwMaintenance extends Maintenance
     public function execute(): bool
     {
         // Returning false (instead of exiting) lets MediaWiki commit and run deferred updates.
+        self::$cli->registerExtensionCommands();
         self::$code = self::$cli->run();
         return self::$code === 0;
     }
