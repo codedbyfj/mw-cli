@@ -78,7 +78,7 @@ class Abusefilter extends Command
         $this->applyLimit($query, $assocArgs);
 
         $result = $query->fetchResultSet();
-        $rows = $result->numRows() === 0 ? [] : (static function () use ($result): Generator {
+        $rows = (static function () use ($result): Generator {
             foreach ($result as $row) {
                 /** @var stdClass $row */
                 yield [

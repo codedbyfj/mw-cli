@@ -68,6 +68,7 @@ With `ssh`, MW-CLI runs the command on that host through the `mw` installed ther
 
 - PHP 8.1 or later on the host that runs MediaWiki.
 - MediaWiki 1.43 or later.
+- The AbuseFilter extension, only for `mw abusefilter`.
 - Semantic MediaWiki 7 or later, only for `mw ask` and `mw smw`.
 - The UserMerge extension, only for `mw user delete --reassign`.
 
