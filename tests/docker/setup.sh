@@ -83,6 +83,9 @@ if ( !getenv( 'MW_CLI_TEST_NO_USERMERGE' ) ) {
 	wfLoadExtension( 'UserMerge' );
 	$wgUserMergeEnableDelete = !getenv( 'MW_CLI_TEST_NO_USERMERGE_DELETE' );
 }
+if ( !getenv( 'MW_CLI_TEST_NO_ABUSEFILTER' ) ) {
+	wfLoadExtension( 'AbuseFilter' );
+}
 PHP
 	if [ "$SMW" = 1 ]; then
 		# Semantic MediaWiki stores no annotations from Parsoid, MediaWiki's default parser since
@@ -90,8 +93,8 @@ PHP
 		printf "\$wgUseParsoidParser = false;\n" >> LocalSettings.php
 		# Semantic MediaWiki connects while MediaWiki loads, before a command could see the error.
 		printf "if ( !getenv( 'MW_CLI_TEST_DB_DOWN' ) ) {\n\twfLoadExtension( 'SemanticMediaWiki' );\n}\n" >> LocalSettings.php
-		php maintenance/run.php update --quick
 	fi
+	php maintenance/run.php update --quick
 	# The snapshot starts with an empty job queue; Semantic MediaWiki's install queues jobs.
 	php maintenance/run.php runJobs --quiet
 	cp -a /var/www/html/LocalSettings.php /var/www/LocalSettings.php.snapshot

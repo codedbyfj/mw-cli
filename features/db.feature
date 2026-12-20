@@ -127,6 +127,10 @@ Feature: Query the wiki's database and show its tables, size and status
     Then STDOUT should contain:
       """
       name
+      abuse_filter
+      """
+    And STDOUT should contain:
+      """
       actor
       """
     When I run "mw db size --tables --size-format=kb --format=json --fields=name,data,index,size"

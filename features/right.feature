@@ -6,7 +6,7 @@ Feature: List the rights of user groups
       """
       "read"
       """
-    When I run "mw right list bot --limit=2"
+    When I run "MW_CLI_TEST_NO_ABUSEFILTER=1 mw right list bot --limit=2"
     Then STDOUT should be:
       """
       right

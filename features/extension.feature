@@ -12,11 +12,15 @@ Feature: List extensions
       """
 
   Scenario: Loaded extensions are active, the others in the extensions directory inactive
-    # The test wiki loads UserMerge, and Semantic MediaWiki with SMW=1.
+    # The test wiki loads AbuseFilter and UserMerge, and Semantic MediaWiki with SMW=1.
     When I run "mw extension list --format=csv"
     Then STDOUT should contain:
       """
       name,status,version
+      """
+    And STDOUT should contain:
+      """
+      "Abuse Filter",active,
       """
     And STDOUT should contain:
       """
