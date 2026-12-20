@@ -38,7 +38,7 @@ RUN if grep -q "MW_VERSION', '1.47.1'" /var/www/html/includes/Defines.php; then 
 	fi
 
 # UserMerge for `mw user delete --reassign` and AbuseFilter for `mw abusefilter`, in the branch
-# that matches MediaWiki.
+# that matches MediaWiki. Release images bundle AbuseFilter; the master build doesn't.
 ARG MW
 RUN branch=master; if [ -z "$MW_BRANCH" ]; then branch="REL$(echo "$MW" | tr . _)"; fi \
 	&& git clone --depth 1 -b "$branch" https://github.com/wikimedia/mediawiki-extensions-UserMerge.git \
@@ -46,6 +46,8 @@ RUN branch=master; if [ -z "$MW_BRANCH" ]; then branch="REL$(echo "$MW" | tr . _
 	&& ([ -d /var/www/html/extensions/AbuseFilter ] || git clone --depth 1 -b "$branch" https://github.com/wikimedia/mediawiki-extensions-AbuseFilter.git \
 		/var/www/html/extensions/AbuseFilter)
 
+# AbuseFilter needs wikimedia/equivset. Release images ship it in vendor/, but a composer update
+# for Semantic MediaWiki would remove it, and the master build lacks it.
 RUN if [ "$SMW" = 1 ]; then \
 		COMPOSER=composer.local.json composer require --no-update mediawiki/semantic-media-wiki:~7.4 wikimedia/equivset:^1.7 \
 		&& composer update --no-dev --no-interaction --no-progress; \

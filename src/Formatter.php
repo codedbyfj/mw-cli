@@ -28,6 +28,8 @@ class Formatter
         $iterator = is_array($rows) ? new ArrayIterator($rows) : $rows;
         $iterator->rewind();
         $first = $iterator->valid() ? $iterator->current() : null;
+        // A generator without rows has finished and can't be read again.
+        $first === null && $iterator = new ArrayIterator([]);
         $fields = self::fields($assoc, $defaultFields, $first);
         $format = Format::fromOption($assoc);
         // Each format reads the rows from the start again, which a generator allows before its

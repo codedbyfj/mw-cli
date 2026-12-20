@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace MwCli\Tests;
 
-use EmptyIterator;
 use Generator;
 use MwCli\ExitException;
 use MwCli\Formatter;
@@ -88,7 +87,8 @@ class FormatterTest extends TestCase
     public function testEmptyGenerator(array $assoc, string $expected): void
     {
         $this->expectOutputString($expected);
-        Formatter::items(new EmptyIterator(), $assoc, ['id', 'title']);
+        // A generator, unlike EmptyIterator, can't be read again once it has finished.
+        Formatter::items((static fn (): Generator => yield from [])(), $assoc, ['id', 'title']);
     }
 
     public function testItemTableIsFieldValuePairs(): void
