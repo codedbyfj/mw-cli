@@ -5,13 +5,10 @@ declare(strict_types=1);
 namespace MwCli;
 
 use FilesystemIterator;
-use PharData;
-use PharException;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
 use Throwable;
-use UnexpectedValueException;
 
 /**
  * Manages the command packages in the packages directory, which is a Composer project of its
@@ -451,9 +448,8 @@ final class Package
                 // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Runner::error() reports it.
                 @copy($zip, $file) || Runner::error("Can't download '$zip'.");
             }
-            (new PharData($file))->extractTo($tmp);
-            $json = (glob("$tmp/composer.json") ?: glob("$tmp/*/composer.json") ?: [])[0] ?? null;
-            $root = $json === null ? $tmp : dirname($json);
+            Archive::extract($file, $tmp, $zip);
+            $root = Archive::root($tmp, 'composer.json') ?? $tmp;
             $name = self::nameAt($root);
             if ($name === '') {
                 Runner::error("No valid package name in '$zip'.");
@@ -463,8 +459,6 @@ final class Package
             @mkdir(dirname($path), 0755, true);
             rename($root, $path) || Runner::error("Can't move the package to '$path'.");
             return $path;
-        } catch (UnexpectedValueException | PharException $exception) {
-            Runner::error("Can't extract '$zip': " . rtrim($exception->getMessage(), '.') . '.');
         } finally {
             self::removeDir($tmp);
             @unlink("$tmp.zip");
@@ -522,7 +516,7 @@ final class Package
      *
      * @param list<string> $args
      */
-    private static function git(array $args): ?string
+    public static function git(array $args): ?string
     {
         $cmd = implode(' ', array_map('escapeshellarg', ['git', ...$args]));
         exec("GIT_TERMINAL_PROMPT=0 $cmd 2>&1", $output, $code);
