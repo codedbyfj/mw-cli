@@ -23,6 +23,21 @@ jobs:
         with:
           node-version: '22'
       - run: npx --yes gherkin-lint@4 features
+  shellcheck:
+    name: 'ShellCheck'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      # The runner has ShellCheck, in the version its image ships. Scripts are found by the
+      # shebang on their first line: the test container's commands, setup and reset-wiki, have no
+      # .sh extension, as commands on the PATH usually don't.
+      # Without any match, shellcheck runs without files and fails.
+      - run: |
+          git ls-files | while read -r file; do
+            head -n 1 "$file" | grep -qE '^#!/(usr/)?bin/(env +(-S +)?)?(ba|da)?sh([[:space:]]|$)' \
+              && echo "$file"
+          done | xargs -d '\n' shellcheck
   spellcheck:
     name: 'Spell check'
     runs-on: ubuntu-latest

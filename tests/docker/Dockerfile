@@ -1,5 +1,5 @@
 # Test wiki for the Behat suite. mw is on the PATH (the repo is mounted at /mw-cli), sshd serves
-# the @ssh scenarios, and setup.sh installs the wiki on first start (SQLite or MariaDB).
+# the @ssh scenarios, and setup installs the wiki on first start (SQLite or MariaDB).
 ARG MW=1.43
 FROM mediawiki:${MW}
 
@@ -56,5 +56,5 @@ RUN if [ "$SMW" = 1 ]; then \
 		&& composer update --no-dev --no-interaction --no-progress; \
 	fi
 
-COPY setup.sh reset-wiki /usr/local/bin/
-CMD ["setup.sh"]
+COPY setup reset-wiki /usr/local/bin/
+CMD ["setup"]
