@@ -12,6 +12,8 @@ Feature: Manage the CirrusSearch index
       """
 
   Scenario: Index validates options, confirms full reindex and runs ForceSearchIndex
+    # A stand-in for CirrusSearch, whose script only prints the options it gets: the real one needs
+    # an Elasticsearch or OpenSearch server, which the test wiki doesn't have.
     Given a file "/tmp/cirrus/extension.json" with:
       """
       {
@@ -73,6 +75,26 @@ Feature: Manage the CirrusSearch index
       """
       ForceSearchIndex:
       """
+    When I run "echo n | mw search index --from-id=2"
+    Then STDERR should contain:
+      """
+      Reindex every page from ID 2 on? [y/n]
+      """
+    And STDOUT should not contain:
+      """
+      ForceSearchIndex:
+      """
+    When I run "echo n | mw search index --to-id=5"
+    Then STDERR should contain:
+      """
+      Reindex every page up to ID 5? [y/n]
+      """
+    When I try "MW_CLI_TEST_READ_ONLY=Maintenance mw search index --queue --yes"
+    Then the return code should be 1
+    And STDERR should contain:
+      """
+      Error: The wiki is read-only: Maintenance.
+      """
     When I run "mw search index --yes"
     Then STDOUT should contain:
       """
@@ -80,7 +102,7 @@ Feature: Manage the CirrusSearch index
       """
     And STDOUT should contain:
       """
-      Success: Rebuilt the search index.
+      Success: Reindexed the pages.
       """
     When I run "mw search index --from-id=2 --to-id=10 --queue"
     Then STDOUT should contain:
@@ -89,6 +111,6 @@ Feature: Manage the CirrusSearch index
       """
     And STDOUT should contain:
       """
-      Success: Queued search index jobs.
+      Success: Queued jobs that reindex the pages.
       """
     When I run "rm -f extensions/CirrusSearch"

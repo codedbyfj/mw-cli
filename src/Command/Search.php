@@ -13,10 +13,12 @@ use MwCli\Runner;
 class Search extends Command
 {
     /**
-     * Rebuilds the CirrusSearch index.
+     * Sends the pages to the CirrusSearch index again.
      *
-     * Runs CirrusSearch's ForceSearchIndex.php. Without --from-id or --to-id it reindexes every
-     * page, after asking. For its other options, run `mw maint CirrusSearch:ForceSearchIndex`.
+     * Runs CirrusSearch's ForceSearchIndex.php on an index that exists; `mw maint
+     * CirrusSearch:UpdateSearchIndexConfig` creates it. Unless both --from-id and --to-id are
+     * given, it asks first, because the range is open. For the script's other options, run
+     * `mw maint CirrusSearch:ForceSearchIndex`.
      *
      * ## OPTIONS
      *
@@ -30,7 +32,7 @@ class Search extends Command
      * : Queue indexing jobs instead of updating the index immediately.
      *
      * [--yes]
-     * : Reindex every page without asking.
+     * : Reindex without asking.
      *
      * ## EXAMPLES
      *
@@ -52,20 +54,26 @@ class Search extends Command
         if ($from !== null && $to !== null && $from > $to) {
             Runner::error('--from-id cannot be greater than --to-id.');
         }
-        if ($from === null && $to === null) {
-            Runner::confirm('Reindex every page?', $assocArgs);
-        }
+        $queue = !empty($assocArgs['queue']);
+        // Without --queue, the script writes only to the search index. Its jobs go to the job
+        // queue, which is a database table by default.
+        $queue && $this->failIfReadOnly();
+        // A range with an open end can cover most of the wiki, so it asks like the whole wiki does.
+        $range = match (true) {
+            $from === null && $to === null => 'every page',
+            $to === null => "every page from ID $from on",
+            $from === null => "every page up to ID $to",
+            default => null,
+        };
+        $range === null || Runner::confirm("Reindex $range?", $assocArgs);
 
         $flags = [];
         $from === null || $flags[] = "--fromId=$from";
         $to === null || $flags[] = "--toId=$to";
-        empty($assocArgs['queue']) || $flags[] = '--queue';
+        $queue && $flags[] = '--queue';
 
         $this->maintenance(['CirrusSearch:ForceSearchIndex', ...$flags]);
-        $message = empty($assocArgs['queue'])
-            ? 'Rebuilt the search index.'
-            : 'Queued search index jobs.';
-        Runner::success($message);
+        Runner::success($queue ? 'Queued jobs that reindex the pages.' : 'Reindexed the pages.');
     }
 
     /**
