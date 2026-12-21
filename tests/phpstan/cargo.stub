@@ -1,0 +1,19 @@
+<?php
+
+class CargoUtils
+{
+    public static function getTemplateIDForDBTable(string $tableName): ?string
+    {
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function getTables(): array
+    {
+    }
+
+    public static function tableFullyExists(string $tableName): bool
+    {
+    }
+}
