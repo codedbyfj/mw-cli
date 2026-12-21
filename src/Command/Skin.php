@@ -6,15 +6,61 @@ namespace MwCli\Command;
 
 use MediaWiki\MainConfigNames;
 use MwCli\Command;
+use MwCli\ExtensionInstaller;
 use MwCli\Extensions;
 use MwCli\ExtensionStatus;
 use MwCli\Formatter;
 
 /**
- * Lists skins.
+ * Installs and lists skins.
  */
 class Skin extends Command
 {
+    /**
+     * Installs skins from the downloads on mediawiki.org.
+     *
+     * Downloads each skin for the branch of the installed MediaWiki, such as REL1_43, from
+     * mediawiki.org's ExtensionDistributor, and unpacks it into the skins directory. It checks
+     * all of them, and the MediaWiki and PHP versions they require, before it installs the
+     * first.
+     *
+     * ## OPTIONS
+     *
+     * <skin>...
+     * : Skin name as on mediawiki.org, e.g. Timeless.
+     *
+     * [--branch=<branch>]
+     * : Branch to download, e.g. master. Default: the branch of the installed MediaWiki.
+     *
+     * [--activate]
+     * : Load the skins with wfLoadSkin() in LocalSettings.php.
+     *
+     * [--force]
+     * : Replace a skin directory that exists.
+     *
+     * ## EXAMPLES
+     *
+     *     mw skin install Timeless
+     *     mw skin install Timeless --activate
+     *     mw skin install Timeless --branch=master --force
+     *
+     * @param string[] $args
+     * @param array<string,string|bool> $assocArgs
+     */
+    public function install(array $args, array $assocArgs): void
+    {
+        $config = $this->services()->getMainConfig();
+        $directory = (string) $config->get(MainConfigNames::StyleDirectory);
+        $installer = ExtensionInstaller::skins(
+            $this->services()->getHttpRequestFactory(),
+            $this->services()->getExtensionRegistry(),
+            $directory
+        );
+        $branch = isset($assocArgs['branch']) ? (string) $assocArgs['branch'] : null;
+        $activate = !empty($assocArgs['activate']);
+        $installer->install($args, $branch, !empty($assocArgs['force']), $activate, MW_CONFIG_FILE);
+    }
+
     /**
      * Lists the installed skins, sorted by name.
      *

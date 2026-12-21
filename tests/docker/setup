@@ -96,6 +96,31 @@ if ( getenv( 'MW_CLI_TEST_OATHAUTH' ) ) {
 if ( getenv( 'MW_CLI_TEST_CARGO' ) ) {
 	wfLoadExtension( 'Cargo' );
 }
+// For `mw extension install` and `mw skin install`: requests to mediawiki.org's API and to its
+// downloads go to the test wiki's own web server instead, to scripts and files that a scenario
+// puts into /var/www/html/scenario/.
+if ( getenv( 'MW_CLI_TEST_EXTDIST' ) ) {
+	$wgHooks['MediaWikiServices'][] = static function ( $services ) {
+		$services->addServiceManipulator( 'HttpRequestFactory', static fn ( $factory ) => new class( $factory ) extends MediaWiki\Http\HttpRequestFactory {
+			// A copy of the factory, which the requests call back through MediaWikiServices.
+			public function __construct( MediaWiki\Http\HttpRequestFactory $factory ) {
+				Closure::bind( function () use ( $factory ) {
+					foreach ( get_object_vars( $factory ) as $key => $value ) {
+						$this->$key = $value;
+					}
+				}, $this, MediaWiki\Http\HttpRequestFactory::class )();
+			}
+
+			public function create( $url, array $options = [], $caller = __METHOD__ ) {
+				$url = strtr( $url, [
+					'https://www.mediawiki.org/w/api.php' => 'http://localhost/scenario/api.php',
+					'https://extdist.wmflabs.org/dist/' => 'http://localhost/scenario/dist/',
+				] );
+				return parent::create( $url, $options, $caller );
+			}
+		} );
+	};
+}
 PHP
 	if [ "$SMW" = 1 ]; then
 		# Semantic MediaWiki stores no annotations from Parsoid, MediaWiki's default parser since

@@ -489,21 +489,31 @@ final class Package
         }
     }
 
-    private static function removeDir(string $path): void
+    /**
+     * Removes the directory with everything in it. Links, the path itself included, are removed,
+     * not followed.
+     */
+    public static function removeDir(string $path): void
     {
-        if (!is_dir($path)) {
+        if (is_link($path) || !is_dir($path)) {
+            // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- nothing there is fine.
+            @unlink($path);
             return;
         }
+        // A subdirectory it can't read is skipped, and stays with the directories above it.
         $items = new RecursiveIteratorIterator(
             new RecursiveDirectoryIterator($path, FilesystemIterator::SKIP_DOTS),
-            RecursiveIteratorIterator::CHILD_FIRST
+            RecursiveIteratorIterator::CHILD_FIRST,
+            RecursiveIteratorIterator::CATCH_GET_CHILD
         );
         foreach ($items as $item) {
             /** @var SplFileInfo $item */
             $remove = $item->isDir() && !$item->isLink() ? 'rmdir' : 'unlink';
-            $remove($item->getPathname());
+            // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- the caller checks what's left.
+            @$remove($item->getPathname());
         }
-        rmdir($path);
+        // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- the caller checks what's left.
+        @rmdir($path);
     }
 
     /**

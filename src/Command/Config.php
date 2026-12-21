@@ -197,6 +197,34 @@ class Config extends Command
         string $placement = 'after'
     ): bool {
 
+        $contents = self::read($file);
+        [$updated, $added] = self::rewrite($contents, $name, $expr, $anchor, $placement);
+        self::checkSyntax($updated);
+        self::write($file, $contents, $updated);
+        return $added;
+    }
+
+    /**
+     * The contents of a LocalSettings.php file, and the contents with the statements added as
+     * lines at the end of its code, checked as updateFile() checks them. write() saves them.
+     *
+     * @param list<string> $statements
+     * @return array{0:string,1:string}
+     */
+    public static function withStatements(string $file, array $statements): array
+    {
+        $contents = self::read($file);
+        $tokens = token_get_all($contents);
+        $insertAt = self::endOfCode($tokens);
+        $atBoundary = self::statementBoundaryAt($tokens, $insertAt) !== null;
+        $atBoundary || Runner::error("The end of '$file' is not at a statement boundary.");
+        $updated = self::insertLine($contents, $insertAt, implode("\n", $statements));
+        self::checkSyntax($updated);
+        return [$contents, $updated];
+    }
+
+    private static function read(string $file): string
+    {
         if (!str_ends_with(strtolower($file), '.php')) {
             Runner::error("Can't update '$file': only PHP settings files are supported.");
         }
@@ -205,7 +233,14 @@ class Config extends Command
         if ($contents === false) {
             Runner::error("Can't read '$file'.");
         }
-        [$updated, $added] = self::rewrite($contents, $name, $expr, $anchor, $placement);
+        return $contents;
+    }
+
+    /**
+     * Fails if the contents of a settings file aren't valid PHP.
+     */
+    private static function checkSyntax(string $updated): void
+    {
         function_exists('exec') || Runner::error("Can't check syntax: exec() is disabled.");
         $tmpDir = sys_get_temp_dir();
         $tmp = (string) tempnam($tmpDir, 'mw');
@@ -219,13 +254,19 @@ class Config extends Command
         @unlink($tmp);
         $wrote || Runner::error("Can't write a temporary file in '$tmpDir'.");
         $code === 0 || Runner::error(trim(implode("\n", $output)));
+    }
+
+    /**
+     * Writes $updated over $file, which holds $contents.
+     */
+    public static function write(string $file, string $contents, string $updated): void
+    {
         // A write that fails halfway leaves the file cut off, so the original goes back.
         // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Runner::error() reports it.
         $saved = @file_put_contents($file, $updated, LOCK_EX) === strlen($updated);
         // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- best effort; the error follows.
         $saved || @file_put_contents($file, $contents, LOCK_EX);
         $saved || Runner::error("Can't write '$file'.");
-        return $added;
     }
 
     /**
@@ -293,9 +334,17 @@ class Config extends Command
         if (self::hasWriteAfter($tokens, $tokenIndex, $name)) {
             Runner::error("Setting '$name' is written later in the file.");
         }
+        return [self::insertLine($contents, $insertAt, $statement), true];
+    }
+
+    /**
+     * $contents with $statement as a line of its own at $insertAt.
+     */
+    private static function insertLine(string $contents, int $insertAt, string $statement): string
+    {
         $before = substr($contents, 0, $insertAt);
         $prefix = $before === '' || str_ends_with($before, "\n") ? '' : "\n";
-        return ["$before$prefix$statement\n" . substr($contents, $insertAt), true];
+        return "$before$prefix$statement\n" . substr($contents, $insertAt);
     }
 
     /**

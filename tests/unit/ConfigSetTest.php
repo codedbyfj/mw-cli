@@ -265,4 +265,22 @@ class ConfigSetTest extends TestCase
         $this->assertFalse($added);
         $this->assertStringContainsString("\$wgSitename = 'New';", $contents);
     }
+
+    public function testWithStatementsAppendsLinesOrFailsInsideAStatement(): void
+    {
+        $file = sys_get_temp_dir() . '/mw-append-' . bin2hex(random_bytes(4)) . '.php';
+        try {
+            file_put_contents($file, "<?php\n\$wgSitename = 'W';");
+            $this->assertSame(
+                ["<?php\n\$wgSitename = 'W';", "<?php\n\$wgSitename = 'W';\nx();\ny();\n"],
+                Config::withStatements($file, ['x();', 'y();'])
+            );
+            file_put_contents($file, "<?php\n\$wgSitename");
+            $this->expectException(ExitException::class);
+            $this->expectExceptionMessage("The end of '$file' is not at a statement boundary.");
+            Config::withStatements($file, ['x();']);
+        } finally {
+            unlink($file);
+        }
+    }
 }

@@ -6,15 +6,62 @@ namespace MwCli\Command;
 
 use MediaWiki\MainConfigNames;
 use MwCli\Command;
+use MwCli\ExtensionInstaller;
 use MwCli\Extensions;
 use MwCli\ExtensionStatus;
 use MwCli\Formatter;
 
 /**
- * Lists extensions.
+ * Installs and lists extensions.
  */
 class Extension extends Command
 {
+    /**
+     * Installs extensions from the downloads on mediawiki.org.
+     *
+     * Downloads each extension for the branch of the installed MediaWiki, such as REL1_43, from
+     * mediawiki.org's ExtensionDistributor, and unpacks it into the extensions directory. It checks
+     * all of them, and the MediaWiki and PHP versions they require, before it installs the
+     * first. Extensions that need Composer, such as Semantic MediaWiki, are installed with Composer
+     * instead.
+     *
+     * ## OPTIONS
+     *
+     * <extension>...
+     * : Extension name as on mediawiki.org, e.g. Cargo.
+     *
+     * [--branch=<branch>]
+     * : Branch to download, e.g. master. Default: the branch of the installed MediaWiki.
+     *
+     * [--activate]
+     * : Load the extensions with wfLoadExtension() in LocalSettings.php.
+     *
+     * [--force]
+     * : Replace a extension directory that exists.
+     *
+     * ## EXAMPLES
+     *
+     *     mw extension install Cargo
+     *     mw extension install Cargo --activate
+     *     mw extension install Cargo --branch=master --force
+     *
+     * @param string[] $args
+     * @param array<string,string|bool> $assocArgs
+     */
+    public function install(array $args, array $assocArgs): void
+    {
+        $config = $this->services()->getMainConfig();
+        $directory = (string) $config->get(MainConfigNames::ExtensionDirectory);
+        $installer = ExtensionInstaller::extensions(
+            $this->services()->getHttpRequestFactory(),
+            $this->services()->getExtensionRegistry(),
+            $directory
+        );
+        $branch = isset($assocArgs['branch']) ? (string) $assocArgs['branch'] : null;
+        $activate = !empty($assocArgs['activate']);
+        $installer->install($args, $branch, !empty($assocArgs['force']), $activate, MW_CONFIG_FILE);
+    }
+
     /**
      * Lists the installed extensions, sorted by name.
      *
