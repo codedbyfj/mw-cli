@@ -263,28 +263,38 @@ Feature: Run mw, get help and use global flags
       """
       [{"tag_name":"v0.2.0","draft":false,"prerelease":false,"assets":[{"name":"mw.phar","browser_download_url":"http://localhost/scenario/corrupt.phar"}]}]
       """
+    And a file "/var/www/html/scenario/releases-invalid.json" with:
+      """
+      not json
+      """
     And a file "/var/www/html/scenario/corrupt.phar" with:
       """
       not a phar archive
       """
     When I run "cp /tmp/mw.phar /var/www/html/scenario/next.phar"
-    And I run "MW_CLI_TEST_RELEASES_URL=http://localhost/scenario/releases-major.json php /tmp/mw.phar cli update"
+    And I try "MW_CLI_TEST_PHAR_PATH=/tmp/mw.phar MW_CLI_TEST_RELEASES_URL=http://localhost/scenario/releases-invalid.json mw cli update"
+    Then the return code should be 1
+    And STDERR should contain:
+      """
+      Error: Invalid release list from 'http://localhost/scenario/releases-invalid.json'.
+      """
+    When I run "MW_CLI_TEST_PHAR_PATH=/tmp/mw.phar MW_CLI_TEST_RELEASES_URL=http://localhost/scenario/releases-major.json mw cli update"
     Then STDOUT should contain:
       """
       already up to date.
       """
-    When I try "MW_CLI_TEST_RELEASES_URL=http://localhost/scenario/releases-corrupt.json php /tmp/mw.phar cli update --yes"
+    When I try "MW_CLI_TEST_PHAR_PATH=/tmp/mw.phar MW_CLI_TEST_RELEASES_URL=http://localhost/scenario/releases-corrupt.json mw cli update --yes"
     Then the return code should be 1
     And STDERR should contain:
       """
       Error: Downloaded file is not a valid phar archive.
       """
-    When I run "MW_CLI_TEST_RELEASES_URL=http://localhost/scenario/releases-minor.json php /tmp/mw.phar cli update --yes"
+    When I run "MW_CLI_TEST_PHAR_PATH=/tmp/mw.phar MW_CLI_TEST_RELEASES_URL=http://localhost/scenario/releases-minor.json mw cli update --yes"
     Then STDOUT should contain:
       """
       Success: Updated mw to 0.2.0.
       """
-    When I run "MW_CLI_TEST_RELEASES_URL=http://localhost/scenario/releases-major.json php /tmp/mw.phar cli update --major --yes"
+    When I run "MW_CLI_TEST_PHAR_PATH=/tmp/mw.phar MW_CLI_TEST_RELEASES_URL=http://localhost/scenario/releases-major.json mw cli update --major --yes"
     Then STDOUT should contain:
       """
       Success: Updated mw to 1.0.0.

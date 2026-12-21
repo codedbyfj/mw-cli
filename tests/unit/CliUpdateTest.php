@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MwCli\Tests;
 
 use MwCli\Command\Cli;
+use MwCli\ExitException;
 use PHPUnit\Framework\TestCase;
 
 class CliUpdateTest extends TestCase
@@ -31,6 +32,30 @@ class CliUpdateTest extends TestCase
         $this->assertNull(Cli::selectRelease($releases, '1.0.0', false));
         $this->assertNull(Cli::selectRelease($releases, '1.0.0', true));
         $this->assertNull(Cli::selectRelease([], '0.1.0', false));
+    }
+
+    public function testFetchReadsContentAndRejectsMissingFile(): void
+    {
+        $tmp = tempnam(sys_get_temp_dir(), 'mw-cli-fetch-');
+        $this->assertIsString($tmp);
+        file_put_contents($tmp, 'ok');
+        try {
+            $this->assertSame('ok', Cli::fetch('file://' . $tmp));
+        } finally {
+            unlink($tmp);
+        }
+
+        $this->expectException(ExitException::class);
+        $this->expectExceptionMessage("Can't download 'file:///nonexistent-mw-cli-test'.");
+        Cli::fetch('file:///nonexistent-mw-cli-test');
+    }
+
+    public function testReplacePharRejectsUnwritablePath(): void
+    {
+        $missing = sys_get_temp_dir() . '/mw-cli-missing-' . bin2hex(random_bytes(4)) . '.phar';
+        $this->expectException(ExitException::class);
+        $this->expectExceptionMessage("Can't write '$missing'.");
+        Cli::replacePhar($missing, 'data');
     }
 
     /**

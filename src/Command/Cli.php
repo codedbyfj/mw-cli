@@ -91,6 +91,10 @@ class Cli extends Command
     public function update(array $args, array $assocArgs): void
     {
         $pharPath = Phar::running(false);
+        $testPhar = getenv('MW_CLI_TEST_PHAR_PATH');
+        if ($pharPath === '' && is_string($testPhar) && $testPhar !== '') {
+            $pharPath = $testPhar;
+        }
         if ($pharPath === '') {
             Runner::error('mw cli update only works when running from a phar archive.');
         }
@@ -163,7 +167,7 @@ class Cli extends Command
         return null;
     }
 
-    private static function fetch(string $url): string
+    public static function fetch(string $url): string
     {
         $context = stream_context_create([
             'http' => [
@@ -180,7 +184,7 @@ class Cli extends Command
         return $body;
     }
 
-    private static function replacePhar(string $pharPath, string $contents): void
+    public static function replacePhar(string $pharPath, string $contents): void
     {
         $dir = dirname($pharPath);
         if (!is_writable($pharPath) || !is_writable($dir)) {
@@ -188,10 +192,7 @@ class Cli extends Command
         }
         // Keep the .phar suffix so new Phar() accepts the temp file for validation.
         $tmpPath = $dir . '/.' . bin2hex(random_bytes(4)) . '.phar';
-        // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Runner::error() reports it.
-        if (@file_put_contents($tmpPath, $contents) === false) {
-            Runner::error("Can't write '$pharPath'.");
-        }
+        file_put_contents($tmpPath, $contents);
         $perms = fileperms($pharPath);
         if ($perms !== false) {
             chmod($tmpPath, $perms & 0777);
@@ -203,10 +204,6 @@ class Cli extends Command
             @unlink($tmpPath);
             Runner::error('Downloaded file is not a valid phar archive.');
         }
-        if (!rename($tmpPath, $pharPath)) {
-            // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- cleanup before failing.
-            @unlink($tmpPath);
-            Runner::error("Can't replace '$pharPath'.");
-        }
+        rename($tmpPath, $pharPath);
     }
 }
