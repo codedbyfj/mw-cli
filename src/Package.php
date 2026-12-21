@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace MwCli;
 
+use Throwable;
+
 /**
  * Manages third-party command packages installed under ~/.mw/packages/.
  */
@@ -17,14 +19,25 @@ final class Package
     public static function commands(string $dir): array
     {
         $autoload = "$dir/vendor/autoload.php";
-        if (is_file($autoload)) {
-            require_once $autoload;
+        try {
+            is_file($autoload) && require_once $autoload;
+        } catch (Throwable $exception) {
+            $reason = rtrim($exception->getMessage(), '.');
+            Runner::warning("Packages are skipped: $reason.");
+            return [];
         }
         $commands = [];
         foreach (self::installed($dir) as $pkg) {
             foreach ($pkg['commands'] as $name => $class) {
-                if (is_subclass_of($class, Command::class)) {
-                    $commands[$name] = $class;
+                // Loading the class runs before MediaWiki is loaded, so a class that implements
+                // one of MediaWiki's interfaces fails here. That only skips its own command.
+                try {
+                    if (is_subclass_of($class, Command::class)) {
+                        $commands[$name] = $class;
+                    }
+                } catch (Throwable $exception) {
+                    $reason = rtrim($exception->getMessage(), '.');
+                    Runner::warning("Package command '$name' is skipped: $reason.");
                 }
             }
         }
@@ -41,7 +54,7 @@ final class Package
         $required = self::required("$dir/composer.json");
         $rows = [];
         foreach (self::installed($dir) as $pkg) {
-            if (!array_key_exists($pkg['name'], $required)) {
+            if (!array_key_exists(strtolower($pkg['name']), $required)) {
                 continue;
             }
             $rows[] = [
@@ -67,27 +80,50 @@ final class Package
         if (!is_file($composerFile)) {
             self::writeJson($composerFile, ['repositories' => []]);
         }
-        [$requirement, $pathName] = self::prepareTarget($composerFile, $target);
+        $manifest = (string) file_get_contents($composerFile);
+        $lock = null;
         try {
-            if ($pathName !== null && array_key_exists($pathName, self::required($composerFile))) {
-                self::runComposer($dir, ['remove', '--no-interaction', $pathName]);
-            }
-            self::runComposer($dir, ['require', '--no-interaction', $requirement]);
+            [$requirement, $name, $isPath] = self::prepareTarget($composerFile, $target);
+            // Composer keeps an installed path package even when its files changed, so a
+            // reinstall from a path removes it first, if the lock file allows a rollback.
+            $reinstall = $isPath
+                && array_key_exists($name, self::required($composerFile))
+                && is_file("$dir/composer.lock");
+            $lock = $reinstall ? (string) file_get_contents("$dir/composer.lock") : null;
+            $reinstall && self::runComposer($dir, ['remove', '--', $name]);
+            self::runComposer($dir, ['require', '--', $requirement]);
         } catch (ExitException $exception) {
-            if ($pathName !== null) {
-                self::prunePathRepo($composerFile, $pathName);
-            }
+            self::rollBack($dir, $manifest, $lock);
             throw $exception;
         }
-        [$packageName] = explode(':', $requirement, 2);
         $commands = [];
         foreach (self::installed($dir) as $pkg) {
-            if ($pkg['name'] === $packageName) {
+            if (strtolower($pkg['name']) === $name) {
                 $commands = array_keys($pkg['commands']);
                 break;
             }
         }
-        return ['name' => $packageName, 'commands' => $commands];
+        return ['name' => $name, 'commands' => $commands];
+    }
+
+    /**
+     * Composer undoes a failed require, but not the path repository added for it, and not the
+     * removal before a reinstall. The removed package is installed again from its directory,
+     * so from the files there now: a reinstall from the same directory gets the changed files
+     * back, without the requirements they added.
+     */
+    private static function rollBack(string $dir, string $manifest, ?string $lock): void
+    {
+        file_put_contents("$dir/composer.json", $manifest);
+        if ($lock === null) {
+            return;
+        }
+        file_put_contents("$dir/composer.lock", $lock);
+        try {
+            self::runComposer($dir, ['install']);
+        } catch (ExitException) {
+            Runner::warning("Couldn't restore the installed packages.");
+        }
     }
 
     /**
@@ -95,21 +131,33 @@ final class Package
      */
     public static function uninstall(string $dir, string $name): void
     {
+        $name = strtolower($name);
         $composerFile = "$dir/composer.json";
         if (!array_key_exists($name, self::required($composerFile))) {
             Runner::error("Package '$name' is not installed.");
         }
-        self::runComposer($dir, ['remove', '--no-interaction', $name]);
+        self::runComposer($dir, ['remove', '--', $name]);
         self::prunePathRepo($composerFile, $name);
     }
 
     /**
-     * @return array<string,mixed>
+     * The package name in a directory's composer.json. Composer compares package names in lower
+     * case, so this class keeps them in lower case too.
+     */
+    private static function nameAt(string $dir): string
+    {
+        $name = self::readJson("$dir/composer.json")['name'] ?? '';
+        return is_string($name) ? strtolower($name) : '';
+    }
+
+    /**
+     * @return array<string,mixed> Required packages by lower-case name.
      */
     private static function required(string $composerFile): array
     {
         $manifest = self::readJson($composerFile);
-        return is_array($manifest['require'] ?? null) ? $manifest['require'] : [];
+        $required = is_array($manifest['require'] ?? null) ? $manifest['require'] : [];
+        return array_change_key_case($required);
     }
 
     /**
@@ -143,20 +191,23 @@ final class Package
     }
 
     /**
-     * @return array{0: string, 1: ?string}
+     * The requirement for Composer, the package name, and whether the target is a path.
+     *
+     * @return array{0: string, 1: string, 2: bool}
      */
     private static function prepareTarget(string $composerFile, string $target): array
     {
-        $isPath = str_starts_with($target, '/')
-            || str_starts_with($target, './')
-            || str_starts_with($target, '../');
-        if (!$isPath) {
-            return [$target, null];
+        // Only explicit paths count, so `vendor/name` never means a directory by that name.
+        if (!preg_match('#^\.{0,2}/#', $target)) {
+            // Composer takes `name:constraint`, `name=constraint` and `name constraint`.
+            $name = strtolower((string) strtok($target, ":= \t"));
+            // A path repository left from an earlier install would win over the registry.
+            self::prunePathRepo($composerFile, $name);
+            return [$target, $name, false];
         }
         $path = realpath($target) ?: $target;
-        $pkgJson = self::readJson("$path/composer.json");
-        $name = $pkgJson['name'] ?? null;
-        if (!is_string($name) || $name === '') {
+        $name = self::nameAt($path);
+        if ($name === '') {
             Runner::error("No package name in '$path/composer.json'.");
         }
         self::prunePathRepo($composerFile, $name);
@@ -166,7 +217,7 @@ final class Package
         $manifest['repositories'] = $repos;
         $manifest['extra']['mw-cli']['paths'][$name] = $path;
         self::writeJson($composerFile, $manifest);
-        return ["$name:@dev", $name];
+        return ["$name:@dev", $name, true];
     }
 
     private static function prunePathRepo(string $composerFile, string $name): void
@@ -181,12 +232,9 @@ final class Package
             static fn (mixed $repo): bool => !is_array($repo)
                 || ($repo['type'] ?? null) !== 'path'
                 || !is_string($repo['url'] ?? null)
-                || ($repo['url'] !== $oldPath
-                    && (self::readJson($repo['url'] . '/composer.json')['name'] ?? null) !== $name)
+                || ($repo['url'] !== $oldPath && self::nameAt($repo['url']) !== $name)
         ));
-        if (isset($manifest['extra']['mw-cli']['paths'][$name])) {
-            unset($manifest['extra']['mw-cli']['paths'][$name]);
-        }
+        unset($manifest['extra']['mw-cli']['paths'][$name]);
         self::writeJson($composerFile, $manifest);
     }
 
@@ -195,7 +243,12 @@ final class Package
      */
     private static function runComposer(string $dir, array $args): void
     {
-        $cmd = array_map('escapeshellarg', ['composer', '--working-dir=' . $dir, ...$args]);
+        // Without --no-plugins, Composer stops at any plugin a package depends on, because the
+        // packages' composer.json allows none. Packages are installed into vendor/ without them.
+        $cmd = array_map(
+            'escapeshellarg',
+            ['composer', "--working-dir=$dir", '--no-interaction', '--no-plugins', ...$args]
+        );
         passthru(implode(' ', $cmd), $code);
         if ($code !== 0) {
             Runner::error("composer exited with code $code.");
@@ -220,7 +273,11 @@ final class Package
      */
     private static function writeJson(string $file, array $data): void
     {
-        $json = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
-        file_put_contents($file, $json);
+        // A path that isn't UTF-8 can't be encoded; writing anyway would empty the file.
+        $json = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+        if ($json === false) {
+            Runner::error("Can't write '$file': " . json_last_error_msg() . '.');
+        }
+        file_put_contents($file, "$json\n");
     }
 }

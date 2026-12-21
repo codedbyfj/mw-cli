@@ -177,6 +177,108 @@ Feature: Command packages and extension commands
       """
       Hello v2!
       """
+    Given a file "/tmp/hello-pkg-v3/composer.json" with:
+      """
+      {
+        "name": "acme/mw-cli-hello",
+        "require": {
+          "acme/does-not-exist": "^99.0"
+        }
+      }
+      """
+    When I try "HOME=/tmp/pkg-home mw package install /tmp/hello-pkg-v3"
+    Then the return code should be 1
+    When I run "HOME=/tmp/pkg-home mw hello"
+    Then STDOUT should be:
+      """
+      Hello v2!
+      """
+    When I run "mv /tmp/hello-pkg-v2 /tmp/hello-pkg-gone"
+    And I try "HOME=/tmp/pkg-home mw package install /tmp/hello-pkg-v3"
+    Then the return code should be 1
+    And STDERR should contain:
+      """
+      Warning: Couldn't restore the installed packages.
+      """
+
+  Scenario: Package commands show up in the help, unless they are skipped
+    Given a file "/tmp/clash-pkg/composer.json" with:
+      """
+      {
+        "name": "acme/mw-cli-clash",
+        "autoload": {
+          "psr-4": {
+            "Acme\\Clash\\": "src/"
+          }
+        },
+        "extra": {
+          "mw-cli": {
+            "commands": {
+              "greet": "Acme\\Clash\\Greet",
+              "hooked": "Acme\\Clash\\Hooked",
+              "page": "Acme\\Clash\\Greet"
+            }
+          }
+        }
+      }
+      """
+    And a file "/tmp/clash-pkg/src/Greet.php" with:
+      """
+      <?php
+
+      declare(strict_types=1);
+
+      namespace Acme\Clash;
+
+      use MwCli\Command;
+      use MwCli\Runner;
+
+      /**
+       * Greets the user.
+       */
+      class Greet extends Command
+      {
+          public const NEEDS_WIKI = false;
+
+          /**
+           * @param string[] $args
+           * @param array<string,string|bool> $assocArgs
+           */
+          public function __invoke(array $args, array $assocArgs): void
+          {
+              Runner::line('Hi!');
+          }
+      }
+      """
+    And a file "/tmp/clash-pkg/src/Hooked.php" with:
+      """
+      <?php
+
+      declare(strict_types=1);
+
+      namespace Acme\Clash;
+
+      use MediaWiki\Hook\BeforePageDisplayHook;
+      use MwCli\Command;
+
+      class Hooked extends Command implements BeforePageDisplayHook
+      {
+          public function onBeforePageDisplay($out, $skin): void
+          {
+          }
+      }
+      """
+    When I run "rm -rf /tmp/clash-home && HOME=/tmp/clash-home mw package install /tmp/clash-pkg"
+    And I run "HOME=/tmp/clash-home mw help"
+    Then STDOUT should contain:
+      """
+      Greets the user.
+      """
+    And STDERR should contain:
+      """
+      Warning: Package command 'hooked' is skipped: Interface "MediaWiki\Hook\BeforePageDisplayHook" not found.
+      Warning: Package command 'page' (Acme\Clash\Greet) is ignored: the name is taken.
+      """
 
   Scenario: MediaWiki extensions can register commands
     Given a file "/tmp/test-ext/extension.json" with:

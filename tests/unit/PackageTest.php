@@ -136,6 +136,22 @@ class PackageTest extends TestCase
             );
         }
 
+        // A path that isn't UTF-8 can't go into composer.json.
+        $latin1 = "$this->dir/pkg-\xE9";
+        if (@mkdir($latin1)) {
+            file_put_contents("$latin1/composer.json", '{"name": "acme/latin1"}');
+            try {
+                Package::install("$this->dir/pkgs", $latin1);
+                $this->fail('Expected ExitException');
+            } catch (ExitException $exception) {
+                $this->assertStringContainsString('Malformed UTF-8', $exception->getMessage());
+            }
+            $this->assertSame(
+                ['repositories' => []],
+                json_decode((string) file_get_contents("$this->dir/pkgs/composer.json"), true)
+            );
+        }
+
         $emptyPkg = "$this->dir/empty-pkg";
         mkdir($emptyPkg, 0777, true);
         $this->expectException(ExitException::class);
@@ -149,18 +165,28 @@ class PackageTest extends TestCase
         mkdir("$pkgDir/vendor", 0777, true);
         file_put_contents(
             "$pkgDir/vendor/autoload.php",
-            "<?php\nthrow new \\RuntimeException('autoloader should not load');\n"
+            "<?php\ntouch(__DIR__ . '/loaded');\n"
         );
-
-        $help = new Runner(['help'], $this->dir, $this->dir);
-        $this->assertFalse($help->needsWiki());
-        $help->validate();
 
         $builtin = new Runner(['package', 'list'], $this->dir, $this->dir);
         $this->assertFalse($builtin->needsWiki());
         $builtin->validate();
-
+        new Runner(['help', 'page'], $this->dir, $this->dir);
         $ssh = new Runner(['--ssh=deploy@wiki.example.org', 'hello'], $this->dir, $this->dir);
         $this->assertNotNull($ssh->sshCommand(false));
+        $this->assertFileDoesNotExist("$pkgDir/vendor/loaded");
+
+        new Runner(['help'], $this->dir, $this->dir);
+        $this->assertFileExists("$pkgDir/vendor/loaded");
+    }
+
+    public function testBrokenAutoloaderSkipsPackages(): void
+    {
+        mkdir("$this->dir/vendor", 0777, true);
+        file_put_contents(
+            "$this->dir/vendor/autoload.php",
+            "<?php\nthrow new \\RuntimeException('Broken.');\n"
+        );
+        $this->assertSame([], Package::commands($this->dir));
     }
 }

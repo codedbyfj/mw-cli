@@ -22,12 +22,13 @@ class Package extends Command
      * ## OPTIONS
      *
      * <package>
-     * : Composer package name (vendor/name[:version]) or path to a local package directory.
+     * : Composer package name (vendor/name[:version]), or the path of a local package directory
+     * starting with /, ./ or ../.
      *
      * ## EXAMPLES
      *
      *     mw package install vendor/mw-cli-hello
-     *     mw package install /path/to/package
+     *     mw package install ./my-package
      *
      * @param string[] $args
      * @param array<string,string|bool> $assocArgs

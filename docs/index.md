@@ -85,7 +85,7 @@ To update, run `git pull` in the clone.
 
 ## Extending MW-CLI
 
-Third-party Composer packages add commands through `extra.mw-cli.commands` in `composer.json`, mapping each command name to a subclass of `MwCli\Command`:
+A Composer package adds commands with `extra.mw-cli.commands` in its `composer.json`, which maps each command name to a subclass of `MwCli\Command`:
 
 ```json
 {
@@ -99,9 +99,19 @@ Third-party Composer packages add commands through `extra.mw-cli.commands` in `c
 }
 ```
 
-Manage packages under `~/.mw/packages/` with `mw package install <package>`, `mw package list` and `mw package uninstall <package>`.
+`mw package install vendor/name` installs a package from Packagist into `~/.mw/packages/`, and `mw package install ./my-package` installs one from a local directory. The argument counts as a path only when it starts with `/`, `./` or `../`. Installing needs Composer on the host. Composer plugins that a package depends on don't run. `mw package list` shows the installed packages and their commands, and `mw package uninstall vendor/name` removes one.
 
-MediaWiki extensions add commands with the `MwCliCommands` hook in `extension.json` (`"Hooks": { "MwCliCommands": "Vendor\\MyExt\\MyCommand::onMwCliCommands" }`), setting `$commands['my-cmd'] = self::class;` in the handler.
+Package command classes load before MediaWiki, so they can use MediaWiki only inside their methods. A command whose class implements a MediaWiki interface is skipped with a warning. So is a command whose name is taken, by a built-in command for example.
+
+A MediaWiki extension adds commands with the `MwCliCommands` hook in its `extension.json`:
+
+```json
+"Hooks": {
+  "MwCliCommands": "MediaWiki\\Extension\\MyExt\\MyCommand::onMwCliCommands"
+}
+```
+
+The handler gets `array &$commands` and adds its commands, for example `$commands['my-cmd'] = self::class;`. MW-CLI knows these commands only after MediaWiki has loaded, so `mw help` doesn't list them. `mw help my-cmd` shows the help of one.
 
 ## Open source
 
