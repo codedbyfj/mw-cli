@@ -42,11 +42,16 @@ class Runner
     {
         $this->cwd = $cwd;
         $this->home = $home;
-        foreach (glob(__DIR__ . '/Command/*.php') ?: [] as $file) {
-            $class = __NAMESPACE__ . '\\Command\\' . basename($file, '.php');
+        // scandir() instead of glob(), because glob() returns empty inside phar:// archives.
+        foreach (scandir(__DIR__ . '/Command') ?: [] as $entry) {
+            if (!str_ends_with($entry, '.php')) {
+                continue;
+            }
+            $base = basename($entry, '.php');
+            $class = __NAMESPACE__ . '\\Command\\' . $base;
             if (is_subclass_of($class, Command::class)) {
                 // A trailing underscore stands in for a reserved word: Namespace_ is `namespace`.
-                $this->commands[self::kebab(rtrim(basename($file, '.php'), '_'))] = $class;
+                $this->commands[self::kebab(rtrim($base, '_'))] = $class;
             }
         }
 
