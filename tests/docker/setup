@@ -92,6 +92,10 @@ if ( !getenv( 'MW_CLI_TEST_NO_ABUSEFILTER' ) ) {
 if ( getenv( 'MW_CLI_TEST_OATHAUTH' ) ) {
 	wfLoadExtension( 'OATHAuth' );
 }
+// Cargo too, for `mw cargo`. That scenario adds its tables with `mw maint update`.
+if ( getenv( 'MW_CLI_TEST_CARGO' ) ) {
+	wfLoadExtension( 'Cargo' );
+}
 PHP
 	if [ "$SMW" = 1 ]; then
 		# Semantic MediaWiki stores no annotations from Parsoid, MediaWiki's default parser since
