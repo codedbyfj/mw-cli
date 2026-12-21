@@ -15,7 +15,7 @@ use ReflectionMethod;
 class Runner
 {
     public const VERSION = '0.1.0';
-    public const GLOBAL_FLAGS = ['path', 'ssh', 'user', 'quiet'];
+    public const GLOBAL_FLAGS = ['path', 'ssh', 'user', 'quiet', 'skip-packages'];
 
     /** @var array<string,class-string<Command>> */
     private array $commands = [];
@@ -70,6 +70,24 @@ class Runner
         [$config, $this->configFiles] = Config::load($cwd, $home);
         $this->global = Config::resolve($config, $alias, $flags);
         self::$quiet = !empty($this->global['quiet']);
+        $this->loadPackages();
+    }
+
+    /**
+     * Package code runs only for commands that aren't built-in and for the list in `mw help`,
+     * so a broken package can stop at most that list, not the other built-in commands such
+     * as `mw package uninstall`; --skip-packages gets that list back. Over SSH, the remote
+     * host's packages count.
+     */
+    private function loadPackages(): void
+    {
+        $name = $this->args[0] ?? 'help';
+        $name = $name === 'help' ? $this->args[1] ?? null : $name;
+        $dir = $this->packagesDirOrNull();
+        $skip = $this->flag('ssh') !== null || !empty($this->global['skip-packages']);
+        if ($dir !== null && !$skip && ($name === null || !isset($this->commands[$name]))) {
+            $this->addCommands(Package::commands($dir), 'Package');
+        }
     }
 
     /**
@@ -163,7 +181,6 @@ class Runner
 
     public function needsWiki(): bool
     {
-        $this->loadPackagesIfNeeded();
         $name = $this->args[0] ?? 'help';
         $unknownHelp = $name === 'help'
             && isset($this->args[1])
@@ -175,21 +192,15 @@ class Runner
         return $class::NEEDS_WIKI && $method !== null && empty($this->assoc['help']);
     }
 
-    private function loadPackagesIfNeeded(): void
+    /**
+     * @param array<string,class-string<Command>> $commands
+     */
+    private function addCommands(array $commands, string $source): void
     {
-        static $loaded = [];
-        if (isset($loaded[spl_object_id($this)]) || $this->home === null) {
-            return;
+        foreach (array_intersect_key($commands, $this->commands) as $name => $class) {
+            self::warning("$source command '$name' ($class) is ignored: the name is taken.");
         }
-        $name = $this->args[0] ?? 'help';
-        $unknownHelp = $name === 'help'
-            && isset($this->args[1])
-            && !isset($this->commands[$this->args[1]]);
-        if (isset($this->commands[$name]) && !$unknownHelp) {
-            return;
-        }
-        $loaded[spl_object_id($this)] = true;
-        $this->commands += Package::commands("$this->home/.mw/packages");
+        $this->commands += $commands;
     }
 
     public function isJobRun(): bool
@@ -199,10 +210,26 @@ class Runner
 
     public function packagesDir(): string
     {
-        if ($this->home === null) {
-            self::error('HOME is not set.');
+        return $this->packagesDirOrNull()
+            ?? self::error('Neither MW_CLI_PACKAGES_DIR nor HOME is set.');
+    }
+
+    /**
+     * MW_CLI_PACKAGES_DIR, or ~/.mw/packages.
+     */
+    private function packagesDirOrNull(): ?string
+    {
+        $dir = getenv('MW_CLI_PACKAGES_DIR');
+        if (is_string($dir) && $dir !== '' && !str_starts_with($dir, '/')) {
+            // Composer reads path repositories relative to the packages directory, so it must be
+            // absolute.
+            $dir = getcwd() . "/$dir";
         }
-        return "$this->home/.mw/packages";
+        return match (true) {
+            is_string($dir) && $dir !== '' => rtrim($dir, '/'),
+            $this->home !== null => "$this->home/.mw/packages",
+            default => null,
+        };
     }
 
     /**
@@ -213,24 +240,18 @@ class Runner
         /** @var array<mixed> $commands */
         $commands = [];
         MediaWikiServices::getInstance()->getHookContainer()->run('MwCliCommands', [&$commands]);
-        foreach ($commands as $name => $class) {
-            if (is_string($name) && is_string($class) && is_subclass_of($class, Command::class)) {
-                $this->commands += [$name => $class];
-            }
-        }
+        $this->addCommands(array_filter(
+            $commands,
+            static fn (mixed $class, mixed $name): bool => is_string($name)
+                && is_string($class)
+                && is_subclass_of($class, Command::class),
+            ARRAY_FILTER_USE_BOTH
+        ), 'Extension');
     }
 
     private function hasWiki(): bool
     {
-        if ($this->flag('path') !== null) {
-            return true;
-        }
-        for ($path = $this->cwd; !self::isWiki($path); $path = dirname($path)) {
-            if (dirname($path) === $path) {
-                return false;
-            }
-        }
-        return true;
+        return $this->flag('path') !== null || $this->findWikiPath() !== null;
     }
 
     /**
@@ -242,7 +263,12 @@ class Runner
             return $this->wikiPath;
         }
         $path = $this->flag('path');
-        $path = $path === null ? $this->findWikiPath() : $this->expandWikiPath($path);
+        $path = $path === null
+            ? $this->findWikiPath() ?? self::error(
+                'This does not seem to be a MediaWiki installation. '
+                . 'Pass --path=<path> or run mw inside one.'
+            )
+            : $this->expandWikiPath($path);
         $path = realpath($path) ?: $path;
 
         $defines = (string) file_get_contents("$path/includes/Defines.php");
@@ -273,14 +299,11 @@ class Runner
     /**
      * The nearest parent of the cwd that is a wiki.
      */
-    private function findWikiPath(): string
+    private function findWikiPath(): ?string
     {
         for ($path = $this->cwd; !self::isWiki($path); $path = dirname($path)) {
             if (dirname($path) === $path) {
-                self::error(
-                    'This does not seem to be a MediaWiki installation. '
-                    . 'Pass --path=<path> or run mw inside one.'
-                );
+                return null;
             }
         }
         return $path;
@@ -307,7 +330,6 @@ class Runner
     public function run(): int
     {
         try {
-            $this->loadPackagesIfNeeded();
             [$command, $method, $args] = $this->resolve($this->args);
             if (!empty($this->assoc['help'])) {
                 (new Command\Help($this))->__invoke($this->commandWords(), []);
@@ -336,7 +358,6 @@ class Runner
      */
     public function validate(): void
     {
-        $this->loadPackagesIfNeeded();
         $name = $this->args[0] ?? 'help';
         if (!isset($this->commands[$name]) && $this->hasWiki()) {
             return;

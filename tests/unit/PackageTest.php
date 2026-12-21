@@ -31,7 +31,7 @@ class PackageTest extends TestCase
     public function testEmptyPackagesDir(): void
     {
         $this->assertSame([], Package::commands("$this->dir/missing"));
-        $this->assertSame([], Package::list("$this->dir/missing"));
+        $this->assertSame([], Package::rows("$this->dir/missing", true));
     }
 
     public function testCommandsAndListFromInstalledJson(): void
@@ -77,9 +77,10 @@ class PackageTest extends TestCase
         $this->assertSame('DummyPkgCmd', $commands['hello'] ?? null);
         $this->assertArrayNotHasKey('bad', $commands);
 
+        $row = Package::rows($pkgDir, false)[0];
         $this->assertSame(
-            [['name' => 'acme/hello', 'version' => 'dev-main', 'commands' => 'hello, bad']],
-            Package::list($pkgDir)
+            ['acme/hello', 'dev-main', '', 'hello, bad'],
+            [$row['name'], $row['version'], $row['update'], $row['commands']]
         );
     }
 
@@ -90,11 +91,19 @@ class PackageTest extends TestCase
         Package::uninstall($this->dir, 'acme/missing');
     }
 
+    public function testGetWithoutFilesFails(): void
+    {
+        file_put_contents("$this->dir/composer.json", '{"require": {"acme/gone": "@dev"}}');
+        $this->expectException(ExitException::class);
+        $this->expectExceptionMessage('but its files are missing.');
+        Package::get($this->dir, 'acme/gone', false);
+    }
+
     public function testPackagesDirWithoutHomeFails(): void
     {
         $runner = new Runner(['package', 'list'], $this->dir, null);
         $this->expectException(ExitException::class);
-        $this->expectExceptionMessage('HOME is not set.');
+        $this->expectExceptionMessage('nor HOME is set.');
         $runner->packagesDir();
     }
 
@@ -136,10 +145,26 @@ class PackageTest extends TestCase
             );
         }
 
+        // A path that isn't UTF-8 can't go into composer.json.
+        $latin1 = "$this->dir/pkg-\xE9";
+        if (@mkdir($latin1)) {
+            file_put_contents("$latin1/composer.json", '{"name": "acme/latin1"}');
+            try {
+                Package::install("$this->dir/pkgs", $latin1);
+                $this->fail('Expected ExitException');
+            } catch (ExitException $exception) {
+                $this->assertStringContainsString('Malformed UTF-8', $exception->getMessage());
+            }
+            $this->assertSame(
+                ['repositories' => []],
+                json_decode((string) file_get_contents("$this->dir/pkgs/composer.json"), true)
+            );
+        }
+
         $emptyPkg = "$this->dir/empty-pkg";
         mkdir($emptyPkg, 0777, true);
         $this->expectException(ExitException::class);
-        $this->expectExceptionMessage("No package name in '");
+        $this->expectExceptionMessage("No valid package name in '");
         Package::install("$this->dir/pkgs", $emptyPkg);
     }
 
@@ -149,18 +174,28 @@ class PackageTest extends TestCase
         mkdir("$pkgDir/vendor", 0777, true);
         file_put_contents(
             "$pkgDir/vendor/autoload.php",
-            "<?php\nthrow new \\RuntimeException('autoloader should not load');\n"
+            "<?php\ntouch(__DIR__ . '/loaded');\n"
         );
-
-        $help = new Runner(['help'], $this->dir, $this->dir);
-        $this->assertFalse($help->needsWiki());
-        $help->validate();
 
         $builtin = new Runner(['package', 'list'], $this->dir, $this->dir);
         $this->assertFalse($builtin->needsWiki());
         $builtin->validate();
-
+        new Runner(['help', 'page'], $this->dir, $this->dir);
         $ssh = new Runner(['--ssh=deploy@wiki.example.org', 'hello'], $this->dir, $this->dir);
         $this->assertNotNull($ssh->sshCommand(false));
+        $this->assertFileDoesNotExist("$pkgDir/vendor/loaded");
+
+        new Runner(['help'], $this->dir, $this->dir);
+        $this->assertFileExists("$pkgDir/vendor/loaded");
+    }
+
+    public function testBrokenAutoloaderSkipsPackages(): void
+    {
+        mkdir("$this->dir/vendor", 0777, true);
+        file_put_contents(
+            "$this->dir/vendor/autoload.php",
+            "<?php\nthrow new \\RuntimeException('Broken.');\n"
+        );
+        $this->assertSame([], Package::commands($this->dir));
     }
 }
