@@ -37,22 +37,28 @@ RUN if grep -q "MW_VERSION', '1.47.1'" /var/www/html/includes/Defines.php; then 
 		sed -i 's|"guzzlehttp/guzzle": "7.17.0"|"guzzlehttp/guzzle": "7.18.0"|' /var/www/html/composer.json; \
 	fi
 
-# UserMerge for `mw user delete --reassign` and AbuseFilter for `mw abusefilter`, in the branch
-# that matches MediaWiki. Release images bundle AbuseFilter; the master build doesn't.
+# UserMerge for `mw user delete --reassign`, AbuseFilter for `mw abusefilter`, and OATHAuth for
+# `mw user 2fa`, in the branch that matches MediaWiki. Release images bundle AbuseFilter and
+# OATHAuth; the master build doesn't.
 ARG MW
 RUN branch=master; if [ -z "$MW_BRANCH" ]; then branch="REL$(echo "$MW" | tr . _)"; fi \
 	&& git clone --depth 1 -b "$branch" https://github.com/wikimedia/mediawiki-extensions-UserMerge.git \
 		/var/www/html/extensions/UserMerge \
 	&& ([ -d /var/www/html/extensions/AbuseFilter ] || git clone --depth 1 -b "$branch" https://github.com/wikimedia/mediawiki-extensions-AbuseFilter.git \
-		/var/www/html/extensions/AbuseFilter)
+		/var/www/html/extensions/AbuseFilter) \
+	&& ([ -d /var/www/html/extensions/OATHAuth ] || git clone --depth 1 -b "$branch" https://github.com/wikimedia/mediawiki-extensions-OATHAuth.git \
+		/var/www/html/extensions/OATHAuth)
 
-# AbuseFilter needs wikimedia/equivset. Release images ship it in vendor/, but a composer update
-# for Semantic MediaWiki would remove it, and the master build lacks it.
+# AbuseFilter needs wikimedia/equivset and OATHAuth's requirements come from the cloned branch via
+# composer.local.json. Release images ship them in vendor/, but a composer update for Semantic
+# MediaWiki would remove them, and the master build lacks them.
 RUN if [ "$SMW" = 1 ]; then \
-		COMPOSER=composer.local.json composer require --no-update mediawiki/semantic-media-wiki:~7.4 wikimedia/equivset:^1.7 \
+		printf '%s\n' '{"extra":{"merge-plugin":{"include":["extensions/OATHAuth/composer.json"]}}}' > /var/www/html/composer.local.json \
+		&& COMPOSER=composer.local.json composer require --no-update mediawiki/semantic-media-wiki:~7.4 wikimedia/equivset:^1.7 \
 		&& composer update --no-dev --no-interaction --no-progress; \
-	elif [ ! -d /var/www/html/vendor/wikimedia/equivset ]; then \
-		COMPOSER=composer.local.json composer require --no-update wikimedia/equivset:^1.7 \
+	elif [ ! -d /var/www/html/vendor/wikimedia/equivset ] || [ ! -d /var/www/html/vendor/jakobo/hotp-php ]; then \
+		printf '%s\n' '{"extra":{"merge-plugin":{"include":["extensions/OATHAuth/composer.json"]}}}' > /var/www/html/composer.local.json \
+		&& COMPOSER=composer.local.json composer require --no-update wikimedia/equivset:^1.7 \
 		&& composer update --no-dev --no-interaction --no-progress; \
 	fi
 
