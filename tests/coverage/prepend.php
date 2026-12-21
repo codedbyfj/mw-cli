@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-// Prepended to every PHP process in the test container when COVERAGE=1 (see tests/docker/setup.sh).
+// Prepended to every PHP process in the test container when COVERAGE=1 (see tests/docker/setup).
 // Writes raw pcov data per process; tests/coverage/clover.php turns it into a Clover report.
 
 \pcov\start();

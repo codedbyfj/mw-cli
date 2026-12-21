@@ -73,7 +73,7 @@ Behat notes:
 - IDs differ between MediaWiki versions (from 1.44 on, user 1 is "MediaWiki default", not Admin) and with SMW, whose install adds pages and revisions, so don't depend on them. `Then STDOUT should be like:` takes `{id}` for any ID, `{timestamp}` for any timestamp and `{seconds}` for any duration; SQL checks select pages by title.
 - Test data must pass the spell check (typos). It splits words at digits, so a made-up password can fail on the part after a digit; check new test data with typos locally.
 - Run new scenarios against MediaWiki 1.47 (`MW=1.47`) and with Semantic MediaWiki (`SMW=1`) as well as the default. The SMW job uploads the Behat coverage.
-- A scenario changes the test wiki through `MW_CLI_TEST_*` environment variables, which `tests/docker/setup.sh` reads in `LocalSettings.php` (e.g. refuse uploads, another main cache, a database that is down). Each one is explained there.
+- A scenario changes the test wiki through `MW_CLI_TEST_*` environment variables, which `tests/docker/setup` reads in `LocalSettings.php` (e.g. refuse uploads, another main cache, a database that is down). Each one is explained there.
 - Scenarios that download from a URL use the test wiki's own web server (`http://localhost/images/…`). Scripts it should run, such as redirects, go into `/var/www/html/scenario/`; `reset-wiki` removes them and uploaded files.
 - To measure coverage, start the test wiki with `COVERAGE=1 SMW=1`, run Behat, run the unit tests with pcov (see Commands), then `php tests/coverage/clover.php`. Every line of `src/` must be covered by `build/unit-clover.xml` and `build/behat-clover.xml` together.
 

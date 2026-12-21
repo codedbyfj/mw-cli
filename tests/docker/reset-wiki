@@ -1,5 +1,5 @@
 #!/bin/sh
-# Puts the database back to the state right after setup.sh installed the wiki, removes uploaded
+# Puts the database back to the state right after setup installed the wiki, removes uploaded
 # files (the fresh install has none, only .htaccess and README), and makes the wiki editable again
 # if a scenario left it read-only ($wgReadOnlyFile's default path).
 set -e
