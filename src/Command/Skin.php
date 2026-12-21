@@ -6,15 +6,71 @@ namespace MwCli\Command;
 
 use MediaWiki\MainConfigNames;
 use MwCli\Command;
+use MwCli\Download;
+use MwCli\ExtensionInstaller;
 use MwCli\Extensions;
 use MwCli\ExtensionStatus;
 use MwCli\Formatter;
 
 /**
- * Lists skins.
+ * Installs and lists skins.
  */
 class Skin extends Command
 {
+    /**
+     * Installs skins from mediawiki.org, an archive, a git repository or a directory.
+     *
+     * A name is downloaded from mediawiki.org's ExtensionDistributor, for the branch of the
+     * installed MediaWiki, such as REL1_43. Any other source goes into the directory its
+     * skin.json names. It checks all of them, and the MediaWiki and PHP versions they require,
+     * before it installs the first.
+     *
+     * ## OPTIONS
+     *
+     * <skin>...
+     * : Skin name as on mediawiki.org (e.g. Timeless), .zip or .tar.gz file or https URL, git URL,
+     * or the path of a local directory starting with /, ./ or ../.
+     *
+     * [--branch=<branch>]
+     * : Branch of a name or git URL, e.g. master. Default: the branch of the installed MediaWiki
+     * for a name, the default branch of a git repository.
+     *
+     * [--with-dependencies]
+     * : Also install the skins they require that aren't active, by name from mediawiki.org.
+     *
+     * [--activate]
+     * : Load the skins with wfLoadSkin() in LocalSettings.php.
+     *
+     * [--force]
+     * : Replace a skin directory that exists.
+     *
+     * ## EXAMPLES
+     *
+     *     mw skin install Timeless
+     *     mw skin install Timeless --activate --with-dependencies
+     *     mw skin install Timeless --branch=master --force
+     *     mw skin install https://git.example.org/vendor/MySkin.git
+     *     mw skin install ~/Downloads/MySkin.zip
+     *
+     * @param string[] $args
+     * @param array<string,string|bool> $assocArgs
+     */
+    public function install(array $args, array $assocArgs): void
+    {
+        $config = $this->services()->getMainConfig();
+        $directory = (string) $config->get(MainConfigNames::StyleDirectory);
+        $installer = ExtensionInstaller::skins(
+            new Download($this->services()->getHttpRequestFactory(), $this->statusText(...), true),
+            $this->services()->getExtensionRegistry(),
+            $directory
+        );
+        $branch = isset($assocArgs['branch']) ? (string) $assocArgs['branch'] : null;
+        $activate = !empty($assocArgs['activate']);
+        $force = !empty($assocArgs['force']);
+        $withDependencies = !empty($assocArgs['with-dependencies']);
+        $installer->install($args, $branch, $force, $activate, $withDependencies, MW_CONFIG_FILE);
+    }
+
     /**
      * Lists the installed skins, sorted by name.
      *

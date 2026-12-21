@@ -8,6 +8,7 @@ use File;
 use MediaWiki\MainConfigNames;
 use MediaWiki\User\User;
 use MwCli\Command;
+use MwCli\Download;
 use MwCli\FileUpload;
 use MwCli\Runner;
 use StatusValue;
@@ -362,93 +363,19 @@ class Media extends Command
     }
 
     /**
-     * Downloads the URL into the file through MediaWiki's HTTP client, which follows the wiki's
-     * proxy and timeout settings. Returns why the download failed, if it did.
+     * Downloads the URL into the file, with the wiki's settings for uploads from a URL. Returns
+     * why the download failed, if it did.
      */
     private function download(string $url, string $path): ?string
     {
-        $file = fopen($path, 'wb');
-        $max = (int) UploadBase::getMaxUploadSize('url');
         $config = $this->services()->getMainConfig();
         $timeout = $config->get(MainConfigNames::CopyUploadTimeout);
-        $options = ['followRedirects' => false, 'timeout' => $timeout ?: null];
+        $options = ['timeout' => $timeout ?: null];
         $proxy = $config->get(MainConfigNames::CopyUploadProxy);
         $options += $proxy ? ['proxy' => $proxy] : [];
-        $written = 0;
-        $short = false;
-        $request = null;
-        // MediaWiki's client would write the body of each redirect into the file too, so this
-        // follows redirects itself, as MediaWiki's own URL uploads do, and starts the file over.
-        // Unlike them, it follows every 3xx response with a Location, and up to five redirects
-        // rather than four.
-        for ($hops = 0; $hops <= 5; $hops++) {
-            $file && ftruncate($file, 0) && rewind($file);
-            $written = 0;
-            $short = false;
-            $request = $this->services()->getHttpRequestFactory()->create($url, $options, __METHOD__);
-            // Streams the body into the file, so a large file doesn't have to fit into memory,
-            // and stops once it is larger than an upload from a URL may be.
-            // Without curl, the client doesn't stop on a short write, so it is noted here.
-            $request->setCallback(
-                static function (mixed $handle, string $data) use ($file, $max, &$written, &$short): int {
-                    $written += strlen($data);
-                    $length = $file && $written <= $max ? (int) fwrite($file, $data) : 0;
-                    $short = $short || $length < strlen($data);
-                    return $length;
-                }
-            );
-            $status = $request->execute();
-            $location = (string) $request->getResponseHeader('location');
-            $next = self::redirect($request->getStatus(), $location, $url);
-            if ($next === null) {
-                break;
-            }
-            $url = $next;
-        }
-        $file && fclose($file);
-        $code = (int) $request?->getStatus();
-        // An HTTP error comes first: the body of an error page isn't the file.
-        return match (true) {
-            $code < 400 && $written > $max => "The file is larger than $max bytes.",
-            $code < 400 && $short => "Can't copy it to a temporary file.",
-            // MediaWiki counts a redirect as a success, but its body isn't the file.
-            $code >= 300 && $code < 400 => "Can't download it: it redirects too often, or nowhere.",
-            $status->isOK() => null,
-            // A failed connection brings a second error, a meaningless "0 Error" status.
-            default => "Can't download it: " . rtrim($this->statusText(
-                StatusValue::newFatal($status->getMessages()[0])
-            ), '.') . '.',
-        };
-    }
-
-    /**
-     * The URL a response with this status and Location header redirects to, or null if it
-     * isn't a redirect.
-     */
-    private static function redirect(int $code, string $location, string $url): ?string
-    {
-        if ($code < 300 || $code >= 400 || $location === '') {
-            return null;
-        }
-        // The Location may be relative to the URL that sent it.
-        $parts = parse_url($url) ?: [];
-        $scheme = $parts['scheme'] ?? 'http';
-        $port = isset($parts['port']) ? ":{$parts['port']}" : '';
-        $origin = "$scheme://" . ($parts['host'] ?? '') . $port;
-        $path = $parts['path'] ?? '/';
-        $directory = substr($path, 0, (int) strrpos($path, '/') + 1);
-        // A Location with any scheme, which goes in lower case to MediaWiki's client; the
-        // client refuses those it can't fetch.
-        $absolute = preg_match('#^([a-z][a-z0-9+.-]*)(:.*)$#is', $location, $match)
-            ? strtolower($match[1]) . $match[2]
-            : null;
-        return match (true) {
-            $absolute !== null => $absolute,
-            str_starts_with($location, '//') => "$scheme:$location",
-            str_starts_with($location, '/') => $origin . $location,
-            str_starts_with($location, '?') => $origin . $path . $location,
-            default => $origin . $directory . $location,
-        };
+        $max = (int) UploadBase::getMaxUploadSize('url');
+        $download = new Download($this->services()->getHttpRequestFactory(), $this->statusText(...));
+        return $download->toFile($url, $path, $options, $max);
     }
 
     /**
