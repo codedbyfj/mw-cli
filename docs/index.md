@@ -68,7 +68,7 @@ With `ssh`, MW-CLI runs the command on that host through the `mw` installed ther
 
 - PHP 8.1 or later on the host that runs MediaWiki.
 - MediaWiki 1.43 or later.
-- Composer on the host, only for `mw package install` and `mw package uninstall`.
+- Composer on the host, only for `mw package`, and git for packages from git repositories.
 - The AbuseFilter extension, only for `mw abusefilter`.
 - Semantic MediaWiki 7 or later, only for `mw ask` and `mw smw`.
 - The UserMerge extension, only for `mw user delete --reassign`.
@@ -99,9 +99,9 @@ A Composer package adds commands with `extra.mw-cli.commands` in its `composer.j
 }
 ```
 
-`mw package install vendor/name` installs a package from Packagist into `~/.mw/packages/`, and `mw package install ./my-package` installs one from a local directory. The argument counts as a path only when it starts with `/`, `./` or `../`. Installing needs Composer on the host. Composer plugins that a package depends on don't run. `mw package list` shows the installed packages and their commands, and `mw package uninstall vendor/name` removes one.
+`mw package install vendor/name` installs a package from Packagist into `~/.mw/packages/`, or into the directory that `MW_CLI_PACKAGES_DIR` names. When Packagist doesn't have the name, MW-CLI looks for the repository on GitHub and then on GitLab. The argument can also be a git URL, a .zip file or its URL, or a local directory, whose path must start with `/`, `./` or `../`. Composer plugins that a package depends on don't run. `mw package list` and `mw package get` show the installed packages and whether updates are available. `mw package update` installs the updates, and `mw package uninstall vendor/name` removes a package. Scripts can use `mw package path` and `mw package is-installed`.
 
-Package command classes load before MediaWiki, so they can use MediaWiki only inside their methods. A command whose class implements a MediaWiki interface is skipped with a warning. So is a command whose name is taken, by a built-in command for example.
+Package command classes load before MediaWiki, so they can use MediaWiki only inside their methods. A command whose class implements a MediaWiki interface is skipped with a warning. So is a command whose name is taken, by a built-in command for example. `--skip-packages` leaves all packages out, for example when one of them breaks `mw help`.
 
 A MediaWiki extension adds commands with the `MwCliCommands` hook in its `extension.json`:
 

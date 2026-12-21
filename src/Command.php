@@ -254,9 +254,10 @@ abstract class Command
         $quiet = Runner::quiet() ? ['--quiet'] : [];
         array_splice($args, 1, 0, $quiet);
         // The script gets mw's own stdin, stdout and stderr instead of pipes, so an interactive
-        // one such as the shell sees the terminal. Ctrl-C reaches it too; there it cancels the
-        // line, so mw ignores Ctrl-C meanwhile instead of exiting and leaving the script behind
-        // at the shell prompt. Other scripts end on Ctrl-C, and mw with them.
+        // one such as the shell sees the terminal. Ctrl-C reaches it too: in the shell it
+        // interrupts running code and leaves the shell open, so mw ignores Ctrl-C meanwhile instead
+        // of exiting and leaving the shell behind. Ctrl-C at the shell's prompt ends the shell.
+        // Other scripts end on Ctrl-C, and mw with them.
         $trap = $interactive && function_exists('pcntl_signal');
         $previous = $trap ? pcntl_signal_get_handler(SIGINT) : 0;
         if ($trap) {

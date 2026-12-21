@@ -125,14 +125,14 @@ class Config
     }
 
     /**
-     * quiet as a bool, everything else as a non-empty string.
+     * quiet and skip-packages as a bool, everything else as a non-empty string.
      */
     private static function normalize(string $key, mixed $value): string|bool
     {
-        if ($key === 'quiet') {
+        if ($key === 'quiet' || $key === 'skip-packages') {
             return is_string($value)
                 ? filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE)
-                    ?? Runner::error('--quiet must be true or false.')
+                    ?? Runner::error("--$key must be true or false.")
                 : (bool) $value;
         }
         if (is_bool($value) || $value === '' || !is_scalar($value)) {

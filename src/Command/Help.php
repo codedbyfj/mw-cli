@@ -35,6 +35,9 @@ class Help extends Command
           --quiet
               Suppress success and warning messages.
 
+          --skip-packages
+              Don't load the installed command packages.
+
         TXT;
 
     /**

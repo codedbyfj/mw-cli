@@ -15,7 +15,7 @@ use ReflectionMethod;
 class Runner
 {
     public const VERSION = '0.1.0';
-    public const GLOBAL_FLAGS = ['path', 'ssh', 'user', 'quiet'];
+    public const GLOBAL_FLAGS = ['path', 'ssh', 'user', 'quiet', 'skip-packages'];
 
     /** @var array<string,class-string<Command>> */
     private array $commands = [];
@@ -76,16 +76,17 @@ class Runner
     /**
      * Package code runs only for commands that aren't built-in and for the list in `mw help`,
      * so a broken package can stop at most that list, not the other built-in commands such
-     * as `mw package uninstall`.
-     * Over SSH, the remote host's packages count.
+     * as `mw package uninstall`; --skip-packages gets that list back. Over SSH, the remote
+     * host's packages count.
      */
     private function loadPackages(): void
     {
         $name = $this->args[0] ?? 'help';
         $name = $name === 'help' ? $this->args[1] ?? null : $name;
-        $packageCommand = $name === null || !isset($this->commands[$name]);
-        if ($this->home !== null && $this->flag('ssh') === null && $packageCommand) {
-            $this->addCommands(Package::commands("$this->home/.mw/packages"), 'Package');
+        $dir = $this->packagesDirOrNull();
+        $skip = $this->flag('ssh') !== null || !empty($this->global['skip-packages']);
+        if ($dir !== null && !$skip && ($name === null || !isset($this->commands[$name]))) {
+            $this->addCommands(Package::commands($dir), 'Package');
         }
     }
 
@@ -209,10 +210,26 @@ class Runner
 
     public function packagesDir(): string
     {
-        if ($this->home === null) {
-            self::error('HOME is not set.');
+        return $this->packagesDirOrNull()
+            ?? self::error('Neither MW_CLI_PACKAGES_DIR nor HOME is set.');
+    }
+
+    /**
+     * MW_CLI_PACKAGES_DIR, or ~/.mw/packages.
+     */
+    private function packagesDirOrNull(): ?string
+    {
+        $dir = getenv('MW_CLI_PACKAGES_DIR');
+        if (is_string($dir) && $dir !== '' && !str_starts_with($dir, '/')) {
+            // Composer reads path repositories relative to the packages directory, so it must be
+            // absolute.
+            $dir = getcwd() . "/$dir";
         }
-        return "$this->home/.mw/packages";
+        return match (true) {
+            is_string($dir) && $dir !== '' => rtrim($dir, '/'),
+            $this->home !== null => "$this->home/.mw/packages",
+            default => null,
+        };
     }
 
     /**

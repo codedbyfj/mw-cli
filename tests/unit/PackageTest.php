@@ -31,7 +31,7 @@ class PackageTest extends TestCase
     public function testEmptyPackagesDir(): void
     {
         $this->assertSame([], Package::commands("$this->dir/missing"));
-        $this->assertSame([], Package::list("$this->dir/missing"));
+        $this->assertSame([], Package::rows("$this->dir/missing", true));
     }
 
     public function testCommandsAndListFromInstalledJson(): void
@@ -77,9 +77,10 @@ class PackageTest extends TestCase
         $this->assertSame('DummyPkgCmd', $commands['hello'] ?? null);
         $this->assertArrayNotHasKey('bad', $commands);
 
+        $row = Package::rows($pkgDir, false)[0];
         $this->assertSame(
-            [['name' => 'acme/hello', 'version' => 'dev-main', 'commands' => 'hello, bad']],
-            Package::list($pkgDir)
+            ['acme/hello', 'dev-main', '', 'hello, bad'],
+            [$row['name'], $row['version'], $row['update'], $row['commands']]
         );
     }
 
@@ -90,11 +91,19 @@ class PackageTest extends TestCase
         Package::uninstall($this->dir, 'acme/missing');
     }
 
+    public function testGetWithoutFilesFails(): void
+    {
+        file_put_contents("$this->dir/composer.json", '{"require": {"acme/gone": "@dev"}}');
+        $this->expectException(ExitException::class);
+        $this->expectExceptionMessage('but its files are missing.');
+        Package::get($this->dir, 'acme/gone', false);
+    }
+
     public function testPackagesDirWithoutHomeFails(): void
     {
         $runner = new Runner(['package', 'list'], $this->dir, null);
         $this->expectException(ExitException::class);
-        $this->expectExceptionMessage('HOME is not set.');
+        $this->expectExceptionMessage('nor HOME is set.');
         $runner->packagesDir();
     }
 
@@ -155,7 +164,7 @@ class PackageTest extends TestCase
         $emptyPkg = "$this->dir/empty-pkg";
         mkdir($emptyPkg, 0777, true);
         $this->expectException(ExitException::class);
-        $this->expectExceptionMessage("No package name in '");
+        $this->expectExceptionMessage("No valid package name in '");
         Package::install("$this->dir/pkgs", $emptyPkg);
     }
 
