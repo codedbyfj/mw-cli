@@ -7,6 +7,7 @@ namespace MwCli\Command;
 use MwCli\Command;
 use MwCli\Formatter;
 use MwCli\Runner;
+use Phar;
 
 /**
  * Shows information about mw itself.
@@ -57,7 +58,7 @@ class Cli extends Command
             'os' => php_uname('s') . ' ' . php_uname('r'),
             'php_binary' => PHP_BINARY,
             'php_version' => PHP_VERSION,
-            'mw_cli_dir' => dirname(__DIR__, 2),
+            'mw_cli_dir' => Phar::running(false) ?: dirname(__DIR__, 2),
             'mw_cli_version' => Runner::VERSION,
             'config_files' => implode(', ', $this->cli->configFiles()),
         ], $assocArgs);

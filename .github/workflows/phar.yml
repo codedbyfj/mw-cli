@@ -1,0 +1,23 @@
+name: 'Phar'
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-phar:
+    name: 'Build and smoke-test phar'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build mw.phar
+        run: php -d phar.readonly=0 tools/build-phar.php build/mw.phar
+      - name: Run commands from mw.phar
+        run: |
+          php build/mw.phar cli version
+          php build/mw.phar cli info

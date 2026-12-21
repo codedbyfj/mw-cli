@@ -231,3 +231,17 @@ Feature: Run mw, get help and use global flags
       """
     When I try "mw maint doesNotExist"
     Then the return code should be 1
+
+  Scenario: Build a phar archive and run commands from it
+    When I run "php -d phar.readonly=0 /mw-cli/tools/build-phar.php /tmp/mw.phar"
+    And I run "php /tmp/mw.phar cli version"
+    Then STDOUT should contain:
+      """
+      mw 0.1.0
+      """
+    When I run "php /tmp/mw.phar cli info --field=mw_cli_dir"
+    Then STDOUT should be:
+      """
+      /tmp/mw.phar
+      """
+    When I run "rm -f /tmp/mw.phar"
