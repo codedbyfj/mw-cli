@@ -86,6 +86,9 @@ if ( !getenv( 'MW_CLI_TEST_NO_USERMERGE' ) ) {
 if ( !getenv( 'MW_CLI_TEST_NO_ABUSEFILTER' ) ) {
 	wfLoadExtension( 'AbuseFilter' );
 }
+// OATHAuth is loaded only when a scenario asks for it, for `mw user 2fa`, so the other scenarios
+// run without its rights and hooks. Its tables aren't in the snapshot either: that scenario adds
+// them with `mw maint update`.
 if ( getenv( 'MW_CLI_TEST_OATHAUTH' ) ) {
 	wfLoadExtension( 'OATHAuth' );
 }

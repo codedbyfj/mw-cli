@@ -70,6 +70,7 @@ With `ssh`, MW-CLI runs the command on that host through the `mw` installed ther
 - MediaWiki 1.43 or later.
 - Composer on the host, only for `mw package`, and git for packages from git repositories.
 - The AbuseFilter extension, only for `mw abusefilter`.
+- The OATHAuth extension, only for `mw user 2fa`.
 - Semantic MediaWiki 7 or later, only for `mw ask` and `mw smw`.
 - The UserMerge extension, only for `mw user delete --reassign`.
 

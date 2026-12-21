@@ -718,7 +718,11 @@ class User extends Command
             );
         }
         $performer = $this->performer();
+        // OATHAuth logs the client of the change, an IP address on the web. A command has none, so
+        // it names the performer, as OATHAuth's own maintenance script names itself.
         $repo->removeAll($oathUser, $performer->getName(), false);
+        // Ends the user's sessions, as that maintenance script does, so that no session opened with
+        // the lost device stays valid.
         $this->sessionManager()->invalidateSessionsForUser($user);
         $log = self::logEntry('oath', 'disable-other');
         $log->setPerformer($performer);
