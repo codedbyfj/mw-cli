@@ -15,15 +15,15 @@ class Search extends Command
     /**
      * Rebuilds the CirrusSearch index.
      *
-     * Runs CirrusSearch's ForceSearchIndex.php. Without --from or --to it reindexes every page,
-     * after asking. For its other options, run `mw maint CirrusSearch:ForceSearchIndex`.
+     * Runs CirrusSearch's ForceSearchIndex.php. Without --from-id or --to-id it reindexes every
+     * page, after asking. For its other options, run `mw maint CirrusSearch:ForceSearchIndex`.
      *
      * ## OPTIONS
      *
-     * [--from=<id>]
+     * [--from-id=<id>]
      * : Start at this page ID.
      *
-     * [--to=<id>]
+     * [--to-id=<id>]
      * : Stop at this page ID.
      *
      * [--queue]
@@ -35,7 +35,7 @@ class Search extends Command
      * ## EXAMPLES
      *
      *     mw search index --yes
-     *     mw search index --from=1 --to=100
+     *     mw search index --from-id=1 --to-id=100
      *     mw search index --queue --yes
      *
      * @param string[] $args
@@ -47,10 +47,10 @@ class Search extends Command
             Runner::error('mw search index needs the CirrusSearch extension.');
         }
 
-        $from = self::positiveInt($assocArgs, 'from');
-        $to = self::positiveInt($assocArgs, 'to');
+        $from = self::positiveInt($assocArgs, 'from-id');
+        $to = self::positiveInt($assocArgs, 'to-id');
         if ($from !== null && $to !== null && $from > $to) {
-            Runner::error('--from cannot be greater than --to.');
+            Runner::error('--from-id cannot be greater than --to-id.');
         }
         if ($from === null && $to === null) {
             Runner::confirm('Reindex every page?', $assocArgs);

@@ -56,17 +56,17 @@ Feature: Manage the CirrusSearch index
       echo "wfLoadExtension( 'CirrusSearch' );" >> LocalSettings.php
       """
     When I run "sh /tmp/load-cirrus.sh"
-    And I try "mw search index --from=0"
+    And I try "mw search index --from-id=0"
     Then the return code should be 1
     And STDERR should contain:
       """
-      Error: --from must be a positive number.
+      Error: --from-id must be a positive number.
       """
-    When I try "mw search index --from=10 --to=5"
+    When I try "mw search index --from-id=10 --to-id=5"
     Then the return code should be 1
     And STDERR should contain:
       """
-      Error: --from cannot be greater than --to.
+      Error: --from-id cannot be greater than --to-id.
       """
     When I run "echo n | mw search index"
     Then STDOUT should not contain:
@@ -82,7 +82,7 @@ Feature: Manage the CirrusSearch index
       """
       Success: Rebuilt the search index.
       """
-    When I run "mw search index --from=2 --to=10 --queue"
+    When I run "mw search index --from-id=2 --to-id=10 --queue"
     Then STDOUT should contain:
       """
       ForceSearchIndex: fromId=2 toId=10 queue=1
