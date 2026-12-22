@@ -33,6 +33,7 @@ Feature: Run mw, get help and use global flags
     Then STDOUT should be:
       """
       usage: mw cli info [--format=<format>] [--fields=<fields>] [--field=<field>]
+         or: mw cli update [--patch] [--minor] [--major] [--yes]
          or: mw cli version
 
       See 'mw help cli <command>' for more information on a specific command.
@@ -233,6 +234,12 @@ Feature: Run mw, get help and use global flags
     Then the return code should be 1
 
   Scenario: Build a phar archive and run commands from it
+    When I try "mw cli update"
+    Then the return code should be 1
+    And STDERR should contain:
+      """
+      Error: mw cli update only works when running from a phar archive.
+      """
     When I run "php -d phar.readonly=0 /mw-cli/tools/build-phar.php /tmp/mw.phar"
     And I run "php /tmp/mw.phar cli version"
     Then STDOUT should contain:

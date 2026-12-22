@@ -1,0 +1,30 @@
+name: 'Release'
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: 'Build and publish mw.phar'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build mw.phar
+        run: php -d phar.readonly=0 tools/build-phar.php build/mw.phar
+      - name: Run commands from mw.phar
+        run: |
+          php build/mw.phar cli version
+          php build/mw.phar cli info
+      - name: Generate SHA-256 checksum
+        run: cd build && sha256sum mw.phar > mw.phar.sha256
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --generate-notes \
+            build/mw.phar build/mw.phar.sha256
