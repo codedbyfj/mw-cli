@@ -6,7 +6,6 @@ namespace MwCli\Tests;
 
 use MwCli\Command\Cli;
 use MwCli\ExitException;
-use Phar;
 use PHPUnit\Framework\TestCase;
 
 class CliUpdateTest extends TestCase
@@ -91,10 +90,15 @@ class CliUpdateTest extends TestCase
         $dir = sys_get_temp_dir() . '/mw-cli-phar-' . bin2hex(random_bytes(4));
         mkdir($dir);
         $target = "$dir/mw.phar";
-        $phar = new Phar($target);
-        $phar->addFromString('index.php', '<?php echo "v1";');
-        $phar->setStub('<?php __HALT_COMPILER();');
-        unset($phar);
+        $buildScript = dirname(__DIR__, 2) . '/tools/build-phar.php';
+        $exitCode = 1;
+        exec(
+            escapeshellarg(PHP_BINARY) . ' -d phar.readonly=0 '
+                . escapeshellarg($buildScript) . ' ' . escapeshellarg($target),
+            $output,
+            $exitCode
+        );
+        $this->assertSame(0, $exitCode);
         $validBytes = file_get_contents($target);
         $this->assertIsString($validBytes);
 
