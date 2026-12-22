@@ -7,11 +7,12 @@ trap 'if [ -n "${server:-}" ]; then kill "$server"; fi; rm -rf "$dir"' EXIT
 base=https://localhost:18443
 for version in 1.0.0 1.0.1; do
     php -d phar.readonly=0 /mw-cli/tools/build-phar.php "$version.phar" "$version"
-    php -d phar.readonly=0 -r '
-        $phar = new Phar($argv[1]);
-        $file = "src/PharUpdater.php";
-        $phar[$file] = preg_replace("#https://api.github.com/[^\\x27]+#", $argv[2], $phar[$file]->getContent());
-    ' "$version.phar" "$base/releases"
+    php -d phar.readonly=0 -- "$version.phar" "$base/releases" <<'PHP'
+<?php
+$phar = new Phar($argv[1]);
+$file = "src/PharUpdater.php";
+$phar[$file] = preg_replace("#https://api.github.com/[^\\x27]+#", $argv[2], $phar[$file]->getContent());
+PHP
 done
 mv 1.0.0.phar mw.phar
 
