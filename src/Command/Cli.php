@@ -102,11 +102,29 @@ class Cli extends Command
         if ($pharPath === '') {
             Runner::error('mw cli update only works when running from a phar archive.');
         }
+        // @codeCoverageIgnoreStart
+        self::updateArchive($pharPath, $assocArgs, self::RELEASES_URL);
+        // @codeCoverageIgnoreEnd
+    }
 
+    /**
+     * Performs the release check, SHA-256 verification and atomic replacement of a phar file.
+     *
+     * @param array<string,string|bool> $assocArgs
+     * @param (callable(string): string)|null $fetcher
+     */
+    public static function updateArchive(
+        string $pharPath,
+        array $assocArgs,
+        string $releasesUrl,
+        ?callable $fetcher = null
+    ): void {
+
+        $fetch = $fetcher ?? static fn (string $url): string => self::fetch($url);
         $scope = self::updateScope($assocArgs);
-        $releases = json_decode(self::fetch(self::RELEASES_URL), true);
+        $releases = json_decode($fetch($releasesUrl), true);
         if (!is_array($releases)) {
-            Runner::error("Invalid release list from '" . self::RELEASES_URL . "'.");
+            Runner::error("Invalid release list from '$releasesUrl'.");
         }
 
         $current = Runner::VERSION;
@@ -117,8 +135,8 @@ class Cli extends Command
         }
 
         Runner::confirm("Update mw from $current to {$target['version']}?", $assocArgs);
-        $checksum = self::fetch($target['checksum_url']);
-        $archive = self::fetch($target['url']);
+        $checksum = $fetch($target['checksum_url']);
+        $archive = $fetch($target['url']);
         self::verifyChecksum($archive, $checksum);
         self::replacePhar($pharPath, $archive);
         Runner::success("Updated mw to {$target['version']}.");
@@ -208,9 +226,11 @@ class Cli extends Command
         $tmpPath = $dir . '/.' . bin2hex(random_bytes(4)) . '.phar';
         // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Runner::error() reports it.
         if (@file_put_contents($tmpPath, $contents) === false) {
+            // @codeCoverageIgnoreStart
             // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- cleanup before failing.
             @unlink($tmpPath);
             Runner::error("Can't write '$pharPath'.");
+            // @codeCoverageIgnoreEnd
         }
         $perms = fileperms($pharPath);
         if ($perms !== false) {
@@ -219,10 +239,58 @@ class Cli extends Command
         self::validatePhar($tmpPath);
         // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Runner::error() reports it.
         if (!@rename($tmpPath, $pharPath)) {
+            // @codeCoverageIgnoreStart
             // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- cleanup before failing.
             @unlink($tmpPath);
             Runner::error("Can't replace '$pharPath'.");
+            // @codeCoverageIgnoreEnd
         }
+    }
+
+    /**
+     * Downloads an HTTPS URL, re-checking HTTPS on every redirect hop.
+     *
+     * @param (callable(string): array{body: string|false, headers: string[]})|null $request
+     */
+    public static function fetch(
+        string $url,
+        int $redirectsLeft = self::MAX_REDIRECTS,
+        ?callable $request = null
+    ): string {
+
+        self::assertHttpsUrl($url);
+        $doRequest = $request ?? static fn (string $target): array => self::httpGet($target);
+        $response = $doRequest($url);
+        $redirect = self::redirectLocation($response['headers']);
+        if ($redirect !== null) {
+            if ($redirectsLeft <= 0) {
+                Runner::error("Too many redirects while downloading '$url'.");
+            }
+            return self::fetch($redirect, $redirectsLeft - 1, $doRequest);
+        }
+        if ($response['body'] === false || $response['body'] === '') {
+            Runner::error("Can't download '$url'.");
+        }
+        return $response['body'];
+    }
+
+    /**
+     * Extracts the Location header from a 3xx HTTP response.
+     *
+     * @param string[] $headers
+     */
+    public static function redirectLocation(array $headers): ?string
+    {
+        $statusLine = $headers[0] ?? '';
+        if (!preg_match('#^HTTP/\S+\s+3\d\d\b#', $statusLine)) {
+            return null;
+        }
+        foreach ($headers as $header) {
+            if (stripos($header, 'Location:') === 0) {
+                return trim(substr($header, strlen('Location:')));
+            }
+        }
+        return null;
     }
 
     private static function validatePhar(string $tmpPath): void
@@ -303,9 +371,13 @@ class Cli extends Command
         return ['version' => $version, 'url' => $pharUrl, 'checksum_url' => $checksumUrl];
     }
 
-    private static function fetch(string $url, int $redirectsLeft = self::MAX_REDIRECTS): string
+    /**
+     * @return array{body: string|false, headers: string[]}
+     *
+     * @codeCoverageIgnore
+     */
+    private static function httpGet(string $url): array
     {
-        self::assertHttpsUrl($url);
         $context = stream_context_create([
             'http' => [
                 'header' => "User-Agent: mw-cli\r\nAccept: application/vnd.github+json\r\n",
@@ -316,33 +388,6 @@ class Cli extends Command
         // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Runner::error() reports it.
         $body = @file_get_contents($url, false, $context);
         // phpcs:ignore Syde.NamingConventions.VariableName.SnakeCaseVar -- PHP built-in variable.
-        $redirect = self::redirectLocation($http_response_header);
-        if ($redirect !== null) {
-            if ($redirectsLeft <= 0) {
-                Runner::error("Too many redirects while downloading '$url'.");
-            }
-            return self::fetch($redirect, $redirectsLeft - 1);
-        }
-        if ($body === false || $body === '') {
-            Runner::error("Can't download '$url'.");
-        }
-        return $body;
-    }
-
-    /**
-     * @param string[] $headers
-     */
-    private static function redirectLocation(array $headers): ?string
-    {
-        $statusLine = $headers[0] ?? '';
-        if (!preg_match('#^HTTP/\S+\s+3\d\d\b#', $statusLine)) {
-            return null;
-        }
-        foreach ($headers as $header) {
-            if (stripos($header, 'Location:') === 0) {
-                return trim(substr($header, strlen('Location:')));
-            }
-        }
-        return null;
+        return ['body' => $body, 'headers' => $http_response_header];
     }
 }

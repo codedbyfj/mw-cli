@@ -33,6 +33,7 @@ class CliUpdateTest extends TestCase
             $this->release('v0.1.7', 'http://example.org/0.1.7'),
             $this->release('v0.1.6', 'https://example.org/0.1.6', withChecksum: false),
             $this->release('nightly', 'https://example.org/nightly'),
+            ['tag_name' => 'v0.1.5', 'assets' => 'invalid'],
         ];
 
         $this->assertSame('2.0.0', Cli::selectRelease($releases, '0.1.0', null)['version'] ?? '');
@@ -77,6 +78,56 @@ class CliUpdateTest extends TestCase
         Cli::assertHttpsUrl('http://example.org/mw.phar');
     }
 
+    public function testRedirectLocationExtractsHeader(): void
+    {
+        $this->assertNull(Cli::redirectLocation(['HTTP/1.1 200 OK']));
+        $this->assertNull(Cli::redirectLocation(['HTTP/1.1 302 Found']));
+        $this->assertSame(
+            'https://example.org/next.phar',
+            Cli::redirectLocation(['HTTP/1.1 302 Found', 'Location: https://example.org/next.phar'])
+        );
+    }
+
+    public function testFetchFollowsHttpsRedirectsAndRejectsFailures(): void
+    {
+        $body = Cli::fetch(
+            'https://example.org/start',
+            2,
+            static fn (string $url): array => $url === 'https://example.org/start'
+                ? [
+                    'body' => '',
+                    'headers' => ['HTTP/1.1 302 Found', 'Location: https://example.org/final'],
+                ]
+                : ['body' => 'ok', 'headers' => ['HTTP/1.1 200 OK']]
+        );
+        $this->assertSame('ok', $body);
+
+        $this->assertFetchError(
+            "Refusing non-HTTPS URL 'http://example.org/bad'.",
+            'https://example.org/start',
+            2,
+            static fn (): array => [
+                'body' => '',
+                'headers' => ['HTTP/1.1 302 Found', 'Location: http://example.org/bad'],
+            ]
+        );
+        $this->assertFetchError(
+            "Too many redirects while downloading 'https://example.org/loop'.",
+            'https://example.org/loop',
+            0,
+            static fn (): array => [
+                'body' => '',
+                'headers' => ['HTTP/1.1 302 Found', 'Location: https://example.org/loop'],
+            ]
+        );
+        $this->assertFetchError(
+            "Can't download 'https://example.org/empty'.",
+            'https://example.org/empty',
+            1,
+            static fn (): array => ['body' => '', 'headers' => ['HTTP/1.1 200 OK']]
+        );
+    }
+
     public function testReplacePharValidatesAndCleansUp(): void
     {
         $missing = sys_get_temp_dir() . '/mw-cli-missing-' . bin2hex(random_bytes(4)) . '.phar';
@@ -87,21 +138,7 @@ class CliUpdateTest extends TestCase
             $this->assertSame("Can't write '$missing'.", $exception->getMessage());
         }
 
-        $dir = sys_get_temp_dir() . '/mw-cli-phar-' . bin2hex(random_bytes(4));
-        mkdir($dir);
-        $target = "$dir/mw.phar";
-        $buildScript = dirname(__DIR__, 2) . '/tools/build-phar.php';
-        $exitCode = 1;
-        exec(
-            escapeshellarg(PHP_BINARY) . ' -d phar.readonly=0 '
-                . escapeshellarg($buildScript) . ' ' . escapeshellarg($target),
-            $output,
-            $exitCode
-        );
-        $this->assertSame(0, $exitCode);
-        $validBytes = file_get_contents($target);
-        $this->assertIsString($validBytes);
-
+        [$dir, $target, $validBytes] = $this->buildFixturePhar();
         try {
             Cli::replacePhar($target, 'not a phar');
             $this->fail('Expected ExitException for invalid phar.');
@@ -117,6 +154,81 @@ class CliUpdateTest extends TestCase
         $this->assertSame($validBytes, file_get_contents($target));
         unlink($target);
         rmdir($dir);
+    }
+
+    public function testUpdateArchiveHandlesInvalidUpToDateAndValidRelease(): void
+    {
+        [$dir, $target, $validBytes] = $this->buildFixturePhar();
+        $checksum = hash('sha256', $validBytes) . "  mw.phar\n";
+        $releasesJson = json_encode([$this->release('v0.2.0', 'https://example.org/0.2.0')]);
+        $this->assertIsString($releasesJson);
+
+        try {
+            Cli::updateArchive(
+                $target,
+                ['yes' => true],
+                'https://example.org/r',
+                static fn (): string => 'x'
+            );
+            $this->fail('Expected ExitException for invalid JSON.');
+        } catch (ExitException $exception) {
+            $this->assertSame(
+                "Invalid release list from 'https://example.org/r'.",
+                $exception->getMessage()
+            );
+        }
+
+        ob_start();
+        Cli::updateArchive($target, ['yes' => true], 'https://example.org/r', static fn () => '[]');
+        $this->assertStringContainsString('already up to date.', (string) ob_get_clean());
+
+        $fetcher = static fn (string $url): string => match ($url) {
+            'https://example.org/r' => $releasesJson,
+            'https://example.org/0.2.0.phar.sha256' => $checksum,
+            default => $validBytes,
+        };
+        ob_start();
+        Cli::updateArchive($target, ['yes' => true], 'https://example.org/r', $fetcher);
+        $this->assertStringContainsString('Updated mw to 0.2.0.', (string) ob_get_clean());
+        unlink($target);
+        rmdir($dir);
+    }
+
+    private function assertFetchError(
+        string $expectedMessage,
+        string $url,
+        int $redirectsLeft,
+        callable $request
+    ): void {
+
+        try {
+            Cli::fetch($url, $redirectsLeft, $request);
+            $this->fail("Expected ExitException: $expectedMessage");
+        } catch (ExitException $exception) {
+            $this->assertSame($expectedMessage, $exception->getMessage());
+        }
+    }
+
+    /**
+     * @return array{0: string, 1: string, 2: string}
+     */
+    private function buildFixturePhar(): array
+    {
+        $dir = sys_get_temp_dir() . '/mw-cli-phar-' . bin2hex(random_bytes(4));
+        mkdir($dir);
+        $target = "$dir/mw.phar";
+        $buildScript = dirname(__DIR__, 2) . '/tools/build-phar.php';
+        $exitCode = 1;
+        exec(
+            escapeshellarg(PHP_BINARY) . ' -d phar.readonly=0 '
+                . escapeshellarg($buildScript) . ' ' . escapeshellarg($target),
+            $output,
+            $exitCode
+        );
+        $this->assertSame(0, $exitCode);
+        $validBytes = file_get_contents($target);
+        $this->assertIsString($validBytes);
+        return [$dir, $target, $validBytes];
     }
 
     /**
