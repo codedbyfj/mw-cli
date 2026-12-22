@@ -3,10 +3,15 @@
 declare(strict_types=1);
 
 // Builds an executable build/mw.phar (or the path given as argv[1]) using PHP's built-in Phar.
-// Run with: php -d phar.readonly=0 tools/build-phar.php [output.phar]
+// Run with: php -d phar.readonly=0 tools/build-phar.php [output.phar [version]]
 
 $root = dirname(__DIR__);
 $output = $argv[1] ?? "$root/build/mw.phar";
+$version = $argv[2] ?? null;
+if ($version !== null && !preg_match('/^\d+\.\d+\.\d+$/D', $version)) {
+    fwrite(STDERR, "Error: Expected a version like 1.2.3.\n");
+    exit(1);
+}
 $outDir = dirname($output);
 if (!is_dir($outDir) && !mkdir($outDir, 0755, true) && !is_dir($outDir)) {
     fwrite(STDERR, "Error: Can't create directory '$outDir'.\n");
@@ -33,6 +38,15 @@ foreach ($files as $file) {
         continue;
     }
     $local = 'src/' . str_replace('\\', '/', substr($file->getPathname(), strlen("$root/src/")));
+    if ($local === 'src/Runner.php' && $version !== null) {
+        $source = (string) file_get_contents($file->getPathname());
+        $phar->addFromString($local, preg_replace(
+            "/public const VERSION = '[^']+';/",
+            "public const VERSION = '$version';",
+            $source
+        ) ?? $source);
+        continue;
+    }
     $phar->addFile($file->getPathname(), $local);
 }
 

@@ -15,10 +15,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Build mw.phar
-        run: php -d phar.readonly=0 tools/build-phar.php build/mw.phar
+        run: php -d phar.readonly=0 tools/build-phar.php build/mw.phar "${GITHUB_REF_NAME#v}"
       - name: Run commands from mw.phar
         run: |
-          php build/mw.phar cli version
+          version=$(php build/mw.phar cli version)
+          test "$version" = "mw ${GITHUB_REF_NAME#v}"
           php build/mw.phar cli info
       - name: Generate SHA-256 checksum
         run: cd build && sha256sum mw.phar > mw.phar.sha256

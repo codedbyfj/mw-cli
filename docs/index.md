@@ -76,7 +76,28 @@ With `ssh`, MW-CLI runs the command on that host through the `mw` installed ther
 - Semantic MediaWiki 7 or later, only for `mw ask` and `mw smw`.
 - The UserMerge extension, only for `mw user delete --reassign`.
 
-MW-CLI has no runtime dependencies. Clone the repository on the host that runs MediaWiki and put `bin/mw` on your `PATH`:
+### Install the Phar
+
+On the host that runs MediaWiki, make sure `~/bin` is on your `PATH`.
+
+Download `mw.phar` and `mw.phar.sha256` from the [latest release](https://github.com/tyrann0us/mw-cli/releases/latest) into an empty directory. Run these commands there to check the download and install MW-CLI.
+
+```sh
+sha256sum -c mw.phar.sha256 && install -Dm755 mw.phar ~/bin/mw
+mw cli version
+```
+
+Run `mw cli update` to install the latest stable release. MW-CLI asks for confirmation and checks the SHA-256 checksum before replacing the Phar. Use `--yes` to skip the prompt.
+
+To limit the update, choose one of these options.
+
+- `--patch` keeps the current major and minor versions.
+- `--minor` selects a newer minor version within the current major version.
+- `--major` selects a newer major version.
+
+### Install from Git
+
+Clone the repository on the host that runs MediaWiki and put `bin/mw` on your `PATH`.
 
 ```sh
 git clone https://github.com/tyrann0us/mw-cli.git ~/mw-cli

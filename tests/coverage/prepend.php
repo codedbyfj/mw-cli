@@ -8,11 +8,14 @@ declare(strict_types=1);
 \pcov\start();
 register_shutdown_function(static function (): void {
     \pcov\stop();
-    $data = array_filter(
-        \pcov\collect(\pcov\all),
-        static fn (string $file): bool => preg_match('#^/mw-cli/(src/|bin/mw$)#', $file) === 1,
-        ARRAY_FILTER_USE_KEY
-    );
+    $data = [];
+    foreach (\pcov\collect(\pcov\all) as $file => $lines) {
+        // The test archive contains the same line numbers as the checkout.
+        $path = preg_replace('#^phar://.+\.phar/src/#', '/mw-cli/src/', $file);
+        if (preg_match('#^/mw-cli/(src/|bin/mw$)#', $path)) {
+            $data[$path] = $lines;
+        }
+    }
     if ($data) {
         file_put_contents(
             '/mw-cli/build/coverage/' . uniqid('', true) . '.json',

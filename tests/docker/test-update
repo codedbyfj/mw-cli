@@ -1,0 +1,71 @@
+#!/bin/sh
+set -eu
+
+dir=$(mktemp -d)
+cd "$dir"
+trap 'if [ -n "${server:-}" ]; then kill "$server"; fi; rm -rf "$dir"' EXIT
+base=https://localhost:18443
+for version in 1.0.0 1.0.1; do
+    php -d phar.readonly=0 /mw-cli/tools/build-phar.php "$version.phar" "$version"
+    php -d phar.readonly=0 -r '
+        $phar = new Phar($argv[1]);
+        $file = "src/PharUpdater.php";
+        $phar[$file] = preg_replace("#https://api.github.com/[^\\x27]+#", $argv[2], $phar[$file]->getContent());
+    ' "$version.phar" "$base/releases"
+done
+mv 1.0.0.phar mw.phar
+
+update() {
+    "$@" php -d pcov.directory=phar:// -d openssl.cafile="$dir/cert.pem" mw.phar cli update --yes --patch
+}
+
+openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=localhost -keyout key.pem -out cert.pem 2>/dev/null
+case "$1" in
+    offline) update; exit ;;
+    flags) php -d pcov.directory=phar:// mw.phar cli update --patch --minor; exit ;;
+esac
+
+# OpenSSL's -HTTP mode serves complete responses, including redirect headers.
+mkdir public
+cd public
+printf 'HTTP/1.1 200 OK\r\n\r\n' > ok
+printf 'HTTP/1.1 302 Found\r\nLocation: %s/archive\r\n\r\n' "$base" > download
+cat ok ../1.0.1.phar > archive
+cat ok > checksum
+sha256sum ../1.0.1.phar >> checksum
+cat ok > releases
+cat >> releases <<EOF
+[{"tag_name":"v1.0.1","assets":[
+    {"name":"mw.phar","browser_download_url":"$base/download"},
+    {"name":"mw.phar.sha256","browser_download_url":"$base/checksum"}
+]}]
+EOF
+case "$1" in
+    missing) printf 'HTTP/1.1 302 Found\r\n\r\n' > releases ;;
+    invalid) cat ok > releases; echo invalid >> releases ;;
+    insecure) printf 'HTTP/1.1 302 Found\r\nLocation: http://localhost/\r\n\r\n' > download ;;
+    loop) printf 'HTTP/1.1 302 Found\r\nLocation: %s/download\r\n\r\n' "$base" > download ;;
+    malformed) cat ok > checksum; echo invalid >> checksum ;;
+    mismatch) echo changed >> archive ;;
+    corrupt) echo invalid > bad; cat ok bad > archive; cat ok > checksum; sha256sum bad >> checksum ;;
+esac
+openssl s_server -quiet -accept 127.0.0.1:18443 -cert ../cert.pem -key ../key.pem -HTTP &
+server=$!
+cd ..
+curl --retry 5 --retry-connrefused --cacert cert.pem -s "$base/releases" >/dev/null
+case "$1" in
+    write)
+        chmod 0555 .
+        update setpriv --bounding-set=-dac_override
+        ;;
+    rename)
+        # A sticky directory allows creating the temporary file but protects the installed copy.
+        chown nobody . mw.phar
+        chmod 1777 .
+        chmod 0777 mw.phar
+        update setpriv --bounding-set=-fowner
+        ;;
+    *) update ;;
+esac
+./mw.phar cli version
+update

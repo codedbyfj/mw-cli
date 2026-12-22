@@ -14,7 +14,7 @@ use ReflectionMethod;
  */
 class Runner
 {
-    public const VERSION = '0.1.0';
+    public const VERSION = '0.1.0-dev';
     public const GLOBAL_FLAGS = ['path', 'ssh', 'user', 'quiet', 'skip-packages'];
 
     /** @var array<string,class-string<Command>> */

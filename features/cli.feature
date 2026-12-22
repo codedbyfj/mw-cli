@@ -104,7 +104,7 @@ Feature: Run mw, get help and use global flags
     When I run "mw cli version"
     Then STDOUT should be:
       """
-      mw 0.1.0
+      mw 0.1.0-dev
       """
     When I run "mw cli info --field=mw_cli_dir"
     Then STDOUT should be:
@@ -114,7 +114,7 @@ Feature: Run mw, get help and use global flags
     When I run "mw cli info"
     Then STDOUT should contain:
       """
-      mw_cli_version	0.1.0
+      mw_cli_version	0.1.0-dev
       """
 
   Scenario: Unknown commands and parameters fail
@@ -244,7 +244,7 @@ Feature: Run mw, get help and use global flags
     And I run "php /tmp/mw.phar cli version"
     Then STDOUT should contain:
       """
-      mw 0.1.0
+      mw 0.1.0-dev
       """
     When I run "php /tmp/mw.phar cli info --field=mw_cli_dir"
     Then STDOUT should be:
@@ -252,3 +252,34 @@ Feature: Run mw, get help and use global flags
       /tmp/mw.phar
       """
     When I run "rm -f /tmp/mw.phar"
+
+  Scenario: Update a Phar over HTTPS and check the installed version twice
+    When I run "sh /mw-cli/tests/docker/test-update success"
+    Then STDOUT should contain:
+      """
+      Success: Updated mw to 1.0.1.
+      mw 1.0.1
+      Success: mw 1.0.1 is already up to date.
+      """
+
+  Scenario Outline: Fail a Phar update with a clear error
+    When I try "sh /mw-cli/tests/docker/test-update <case>"
+    Then the return code should be 1
+    And STDERR should contain:
+      """
+      Error: <message>
+      """
+
+    Examples:
+      | case      | message                                               |
+      | flags     | Pass only one of --patch, --minor or --major.         |
+      | offline   | Can't download 'https://localhost:18443/releases'.    |
+      | missing   | Can't download 'https://localhost:18443/releases'.    |
+      | invalid   | Invalid release list from                             |
+      | insecure  | Refusing non-HTTPS URL 'http://localhost/'.           |
+      | loop      | Too many redirects while downloading                  |
+      | malformed | Invalid SHA-256 checksum file.                        |
+      | mismatch  | Downloaded file does not match the SHA-256 checksum.  |
+      | corrupt   | Downloaded file is not a valid phar archive.          |
+      | write     | Can't write                                           |
+      | rename    | Can't replace                                         |
