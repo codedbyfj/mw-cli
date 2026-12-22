@@ -56,8 +56,11 @@ cd ..
 curl --retry 5 --retry-connrefused --cacert cert.pem -s "$base/releases" >/dev/null
 case "$1" in
     write)
+        # The checkout owner can still write coverage after dropping the permission override.
+        owner=$(stat -c %u /mw-cli)
+        chown "$owner" mw.phar
         chmod 0555 .
-        update setpriv --bounding-set=-dac_override
+        update setpriv --reuid="$owner" --bounding-set=-dac_override
         ;;
     rename)
         # A sticky directory allows creating the temporary file but protects the installed copy.
